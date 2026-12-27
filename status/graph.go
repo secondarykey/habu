@@ -1,6 +1,6 @@
 package status
 
-// コミットのグラフ。今のブランチの線をもとにして、そこから分かれているブランチと、origin との境目が分かる分だけを出す。
+// コミットのグラフ。今のブランチと origin の既定のブランチ(main)をもとにして、そこから分かれているブランチと、origin との境目が分かる分だけを出す。
 // origin の既定のブランチ(main)と一番新しいタグは、どこにあるかを見失わないように、マージで取り込んだあとも線を残す。
 //
 // 1本の線は、そのブランチの最初の親をたどったもの(マージで取り込んだコミットは、マージの点の Commits に数える)。
@@ -23,8 +23,7 @@ const (
 )
 
 type Graph struct {
-	Lanes []Lane `json:"lanes"` // 上から出す順。origin の既定のブランチ(今のブランチの線に収まるときは無い)、今のブランチ、残りは分かれた所が新しい順
-	Head  int    `json:"head"`  // 今のブランチが Lanes の何番目か
+	Lanes []Lane `json:"lanes"` // 上から出す順。origin の既定のブランチ、今のブランチ(前者の線の上にあるときは無く、点の名前だけ)、残りは分かれた所が新しい順
 	More  int    `json:"more"`  // 出しきれなかったブランチの数
 }
 
@@ -32,14 +31,15 @@ type Lane struct {
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`  // head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / worktree: どのブランチにも無い worktree のコミット
 	Nodes []Node `json:"nodes"` // 古い順
-	Links []Link `json:"links"` // 今のブランチの線とのつながり。今のブランチの線では空
+	Links []Link `json:"links"` // ほかの線とのつながり
 }
 
-// Link は、線の点と、今のブランチの線の点とのつながり。
+// Link は、線の点と、ほかの線の点とのつながり。
 type Link struct {
 	Node int  `json:"node"` // この線の何番目の点か
-	Head int  `json:"head"` // 今のブランチの線の何番目の点か
-	Into bool `json:"into"` // この線を、今のブランチの線がマージした。そうでなければ、今のブランチの線から分かれたか、この線が今のブランチの線をマージした
+	Lane int  `json:"lane"` // 相手の線。Lanes の何番目か
+	To   int  `json:"to"`   // 相手の線の何番目の点か
+	Into bool `json:"into"` // この線を、相手の線がマージした。そうでなければ、相手の線から分かれたか、この線が相手の線をマージした
 }
 
 type Node struct {
@@ -63,19 +63,41 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	if g.LastCommit == nil {
 		return out, nil
 	}
-	s, err := gitRaw(dir, "rev-list", "--first-parent", "HEAD")
+	name := g.Branch
+	if name == "" {
+		name = lang.T("(ブランチに居ない)", "(not on a branch)")
+	}
+	refs := graphRefs(dir, g)
+	base := defaultBranch(dir)
+	// 幹。ほかの線は、これとのつながりで描く。ふつうは今のブランチの線で、
+	// 今のブランチが main の線の上にある(同じか、遅れているだけの)ときは main の線にする
+	tip := "HEAD"
+	chain, index, err := firstParents(dir, tip) // 新しい順
 	if err != nil {
 		return nil, err
 	}
-	chain := strings.Fields(s) // 新しい順
-	index := make(map[string]int, len(chain))
-	for i, h := range chain {
-		index[h] = i
+	split := -1 // 今のブランチが main の線から先へ伸びているとき、main のある所(chain の番号)。そこで幹を2本に分ける
+	if base != "" {
+		h, err := commitOf(dir, "refs/remotes/"+base)
+		if err != nil {
+			return nil, err
+		}
+		if i, ok := index[h]; ok && i > 0 {
+			split = i
+		} else {
+			c, x, err := firstParents(dir, "refs/remotes/"+base)
+			if err != nil {
+				return nil, err
+			}
+			if _, ok := x[chain[0]]; ok {
+				refs[chain[0]] = append([]string{name}, refs[chain[0]]...)
+				tip, chain, index = "refs/remotes/"+base, c, x
+			}
+		}
 	}
-	refs := graphRefs(dir, g)
-	// 今のブランチの線の上で一番新しいタグ(無ければ失敗する)と、取り込んだものも含めて一番新しいタグ
-	onLine, _ := git(dir, "describe", "--tags", "--abbrev=0", "--first-parent", "HEAD")
-	newest, err := newestTag(dir, "--merged", "HEAD")
+	// 幹の上で一番新しいタグ(無ければ失敗する)と、取り込んだものも含めて一番新しいタグ
+	onLine, _ := git(dir, "describe", "--tags", "--abbrev=0", "--first-parent", tip)
+	newest, err := newestTag(dir, "--merged", tip)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +116,8 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	local := map[string]bool{}
 	if g.Remote != "" {
-		if s, err = gitRaw(dir, "rev-list", "HEAD", "--not", "--remotes=origin"); err != nil {
+		s, err := gitRaw(dir, "rev-list", tip, "--not", "--remotes=origin")
+		if err != nil {
 			return nil, err
 		}
 		for _, h := range strings.Fields(s) {
@@ -111,6 +134,9 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			reach(i)
 		}
 	}
+	if split > 0 {
+		reach(split + graphBranch - 1)
+	}
 
 	// 線にするもの。先に書いたものほど優先する
 	type want struct {
@@ -123,7 +149,6 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		wants = append(wants, want{name, kind, h, always})
 		return err
 	}
-	base := defaultBranch(dir)
 	if base != "" {
 		if err := ask(base, "origin", "refs/remotes/"+base, true); err != nil {
 			return nil, err
@@ -158,7 +183,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			}
 		}
 	}
-	heads := []string{"HEAD"}
+	heads := []string{tip}
 	for _, w := range wants {
 		heads = append(heads, w.head)
 	}
@@ -171,7 +196,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		if _, merged := rel.into[w.head]; merged {
 			continue
 		}
-		tag, err := newestTag(dir, "--merged", w.head, "--no-merged", "HEAD")
+		tag, err := newestTag(dir, "--merged", w.head, "--no-merged", tip)
 		if err != nil {
 			return nil, err
 		}
@@ -186,7 +211,8 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	mine := map[string]bool{}
 	if g.Remote != "" {
-		if s, err = gitRaw(dir, append(append([]string{"rev-list"}, heads...), "--not", "--remotes=origin")...); err != nil {
+		s, err := gitRaw(dir, append(append([]string{"rev-list"}, heads...), "--not", "--remotes=origin")...)
+		if err != nil {
 			return nil, err
 		}
 		for _, h := range strings.Fields(s) {
@@ -207,7 +233,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	for _, w := range wants {
 		if _, ok := index[w.head]; ok || seen[w.head] || !w.always && shown(w.head) {
-			continue // 今のブランチか、ほかの線の上にある
+			continue // 幹か、ほかの線の上にある
 		}
 		seen[w.head] = true
 		// 線に出すのは、まだ取り込んでいないか、一番新しい所を取り込んだマージより前には無かったコミット
@@ -229,7 +255,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 				}
 			}
 		}
-		before := "HEAD"
+		before := tip
 		if into >= 0 {
 			before = chain[into] + "^1"
 		}
@@ -252,7 +278,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		return rel.from[a.items[0].hash] < rel.from[b.items[0].hash]
 	})
 
-	// 線ごとの、点にするものと、今のブランチの線とのつながり(Link.Node は items の番号、Link.Head は chain の番号)
+	// 線ごとの、点にするものと、幹とのつながり(Link.Node は items の番号、Link.To は chain の番号)
 	keeps, links := make([]map[int]bool, len(branches)), make([][]Link, len(branches))
 	for k, b := range branches {
 		keep := map[int]bool{}
@@ -282,25 +308,25 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		for i, it := range b.items {
 			from, ok := rel.from[it.hash]
 			if ok && (i == 0 || keep[i] && from != rel.from[b.items[i-1].hash]) {
-				links[k] = append(links[k], Link{Node: i, Head: from})
+				links[k] = append(links[k], Link{Node: i, To: from})
 			}
 			if m := into(i); m >= 0 && keep[i] {
-				links[k] = append(links[k], Link{Node: i, Head: m, Into: true})
+				links[k] = append(links[k], Link{Node: i, To: m, Into: true})
 			}
 		}
 		for _, l := range links[k] {
-			reach(l.Head)
+			reach(l.To)
 		}
 		keeps[k] = keep
 	}
 
-	// 今のブランチの線
+	// 幹
 	start = min(start, len(chain)-1)
 	not := []string{}
 	if start+1 < len(chain) {
 		not = append(not, "--not", chain[start+1])
 	}
-	items, err := chainItems(dir, "HEAD", not, func(h string) bool { return local[h] })
+	items, err := chainItems(dir, tip, not, func(h string) bool { return local[h] })
 	if err != nil {
 		return nil, err
 	}
@@ -316,33 +342,68 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	for _, ls := range links {
 		for _, l := range ls {
-			keep[last-l.Head] = true
+			keep[last-l.To] = true
 		}
 	}
-	name := g.Branch
-	if name == "" {
-		name = lang.T("(ブランチに居ない)", "(not on a branch)")
+	for i := range graphBranch {
+		if split > 0 {
+			keep[last-split-i] = true
+		}
 	}
 	nodes, where := foldItems(items, keep, refs)
-	lanes := []Lane{{Name: name, Kind: "head", Nodes: nodes, Links: []Link{}}}
 
-	for k, b := range branches {
-		nodes, at := foldItems(b.items, keeps[k], refs)
-		for i, l := range links[k] {
-			links[k][i].Node, links[k][i].Head = at[l.Node], where[last-l.Head]
+	// 上から main、今のブランチ、ほか。今のブランチから分かれたものは下へ出るので、main の線と重ならない
+	at := 0   // 幹の線の番号
+	from := 0 // 幹の線に入れた点の、nodes での始まり
+	if tip != "HEAD" {
+		out.Lanes = append(out.Lanes, Lane{Name: base, Kind: "origin", Nodes: nodes, Links: []Link{}})
+	} else {
+		head := Lane{Name: name, Kind: "head", Nodes: nodes, Links: []Link{}}
+		switch {
+		case split > 0:
+			at, from = 1, where[last-split]+1
+			out.Lanes = append(out.Lanes, Lane{Name: base, Kind: "origin", Nodes: nodes[:from:from], Links: []Link{}})
+			head.Nodes, head.Links = nodes[from:], []Link{{Node: 0, Lane: 0, To: from - 1}}
+		case len(branches) > 0 && branches[0].name == base:
+			at = 1
+			out.Lanes = append(out.Lanes, Lane{}) // 下で入れる
 		}
-		lanes = append(lanes, Lane{Name: b.name, Kind: b.kind, Nodes: nodes, Links: links[k]})
+		out.Lanes = append(out.Lanes, head)
 	}
-	// ほかのブランチは今のブランチから分かれて下へ出るので、main は重ならないように今のブランチの上に置く
-	if len(branches) > 0 && branches[0].name == base {
-		lanes[0], lanes[1] = lanes[1], lanes[0]
-		out.Head = 1
+	for k, b := range branches {
+		nodes, on := foldItems(b.items, keeps[k], refs)
+		for i, l := range links[k] {
+			l.Node, l.Lane, l.To = on[l.Node], at, where[last-l.To]-from
+			if l.To < 0 { // 分ける前の、main の線のほう
+				l.Lane, l.To = 0, l.To+from
+			}
+			links[k][i] = l
+		}
+		lane := Lane{Name: b.name, Kind: b.kind, Nodes: nodes, Links: links[k]}
+		if b.name == base {
+			out.Lanes[0] = lane
+		} else {
+			out.Lanes = append(out.Lanes, lane)
+		}
 	}
-	out.Lanes = lanes
-	return out, fillCommits(dir, lanes)
+	return out, fillCommits(dir, out.Lanes)
 }
 
-// relation は、コミットと今のブランチの線との関係。値は chain の番号(0 が HEAD)で、無ければキーが無い。
+// firstParents は ref から最初の親をたどったコミット(新しい順)と、その番号。
+func firstParents(dir, ref string) ([]string, map[string]int, error) {
+	s, err := gitRaw(dir, "rev-list", "--first-parent", ref)
+	if err != nil {
+		return nil, nil, err
+	}
+	chain := strings.Fields(s)
+	index := make(map[string]int, len(chain))
+	for i, h := range chain {
+		index[h] = i
+	}
+	return chain, index, nil
+}
+
+// relation は、コミットと幹との関係。値は chain の番号(0 が先頭)で、無ければキーが無い。
 type relation struct {
 	first map[string]string // 最初の親
 	from  map[string]int    // そのコミットに入っている、線の上の一番新しいコミット

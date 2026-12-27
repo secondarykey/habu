@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { Graph as Data, Lane, Node } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 
-// 横に古い → 新しい。今のブランチの上に origin/main、下にほかの線を置き、分かれた点と取り込んだ点を今のブランチの線とつなぐ。
+// 横に古い → 新しい。線は Go が並べた順(origin/main、今のブランチ、ほか)に上から置き、分かれた点と取り込んだ点を線でつなぐ。
 const LANE = 58; // 線と線の間
 const TOP = 34;
 const STEP = 58; // 点と点の間(名前が入らなければ広げる)
@@ -25,8 +25,8 @@ const toneOf = (lane: Lane, k: number) => {
 };
 
 // 点の x。つながっている点が、いつも右(新しいほう)に来るように決める
-function place(lanes: Lane[], head: number) {
-  const xs = lanes.map((lane, i) => (lane.nodes ?? []).map((n) => (i === head ? Math.max(24, labelWidth(n) / 2 + 4) : 0)));
+function place(lanes: Lane[]) {
+  const xs = lanes.map((lane) => (lane.nodes ?? []).map((n) => Math.max(24, labelWidth(n) / 2 + 4)));
   let moved = true;
   const push = (i: number, k: number, x: number) => {
     if (xs[i][k] >= x) return;
@@ -41,8 +41,8 @@ function place(lanes: Lane[], head: number) {
       nodes.forEach((n, k) => k && push(i, k, xs[i][k - 1] + step(nodes[k - 1], n)));
       lane.links?.forEach((l) => {
         const label = labelWidth(nodes[l.node]) / 2 + GAP;
-        if (l.into) push(head, l.head, xs[i][l.node] + Math.max(STEP / 2, label));
-        else push(i, l.node, xs[head][l.head] + (l.node ? STEP / 2 : Math.max(STEP, label)));
+        if (l.into) push(l.lane, l.to, xs[i][l.node] + Math.max(STEP / 2, label));
+        else push(i, l.node, xs[l.lane][l.to] + (l.node ? STEP / 2 : Math.max(STEP, label)));
       });
     });
   }
@@ -51,8 +51,7 @@ function place(lanes: Lane[], head: number) {
 
 function layout(data: Data) {
   const lanes = data.lanes ?? [];
-  const xs = place(lanes, data.head);
-  const top = TOP + data.head * LANE; // 今のブランチの線の y
+  const xs = place(lanes);
   const placed: Placed[] = [];
   const lines: { d: string; tone: string }[] = [];
   let right = 0;
@@ -63,22 +62,22 @@ function layout(data: Data) {
       const tone = toneOf(lane, k);
       const x = xs[i][k];
       if (k) lines.push({ d: `M${xs[i][k - 1]} ${y}H${x}`, tone });
-      // まだ前があることを、短い線で示す
-      else if (node.commit && i === data.head) lines.push({ d: `M${Math.max(0, x - 24)} ${y}H${x}`, tone: "shared" });
+      // どこからも分かれていない線は、まだ前があることを、短い線で示す
+      else if (node.commit && !lane.links?.some((l) => !l.node && !l.into)) lines.push({ d: `M${Math.max(0, x - 24)} ${y}H${x}`, tone: "shared" });
       const w = node.fold ? Math.max(38, textWidth("+" + node.commits) + 18) : node.local ? 16 : 14;
       placed.push({ node, x, y, w, h: node.fold ? 20 : w, tone });
       right = Math.max(right, x + Math.max(labelWidth(node) / 2, w / 2) + 12);
     });
     lane.links?.forEach((l) => {
-      const [x, head] = [xs[i][l.node], xs[data.head][l.head]];
+      const [x, to, top] = [xs[i][l.node], xs[l.lane][l.to], TOP + l.lane * LANE];
       const tone = toneOf(lane, l.node);
       // 線に沿って曲げると隣の点につながって見えるときは、点と点を直に結ぶ
       const next = xs[i][l.into ? l.node + 1 : l.node - 1];
-      const passed = next !== undefined && (l.into ? next < head : next > head);
-      if (passed) lines.push({ d: `M${head} ${top}C${head} ${(top + y) / 2} ${x} ${(top + y) / 2} ${x} ${y}`, tone });
+      const passed = next !== undefined && (l.into ? next < to : next > to);
+      if (passed) lines.push({ d: `M${to} ${top}C${to} ${(top + y) / 2} ${x} ${(top + y) / 2} ${x} ${y}`, tone });
       else {
         const side = l.into ? -14 : 14;
-        lines.push({ d: `M${head} ${top}V${y < top ? y + 14 : y - 14}Q${head} ${y} ${head + side} ${y}H${x}`, tone });
+        lines.push({ d: `M${to} ${top}V${y < top ? y + 14 : y - 14}Q${to} ${y} ${to + side} ${y}H${x}`, tone });
       }
     });
   });
