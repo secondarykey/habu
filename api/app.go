@@ -303,6 +303,16 @@ func (a *App) Fetch(app string) (*status.Detail, error) {
 	return a.Detail(app)
 }
 
+// FetchOnly は origin の情報を取り直すだけで、調べ直さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
+// 名前やパスワードを聞く画面は出さない。
+func (a *App) FetchOnly(app string) error {
+	s, err := a.find(app)
+	if err != nil {
+		return err
+	}
+	return status.FetchQuiet(s.Dir)
+}
+
 // Commit は1つのコミットの中身を返す。
 func (a *App) Commit(app, hash string) (*status.CommitDetail, error) {
 	s, err := a.find(app)

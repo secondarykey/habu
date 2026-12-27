@@ -240,7 +240,7 @@ func gitStatus(a *App, touch func(time.Time)) (*GitStatus, error) {
 	}
 	g.Changes = changes
 	g.Branch, _ = git(dir, "symbolic-ref", "--short", "-q", "HEAD")
-	if fi, err := os.Stat(filepath.Join(dir, ".git", "FETCH_HEAD")); err == nil {
+	if fi, err := os.Stat(filepath.Join(dir, ".git", "FETCH_HEAD")); err == nil && fi.Size() > 0 { // 取得に失敗すると空になる
 		t := fi.ModTime().Truncate(time.Second)
 		g.FetchedAt = &t
 	}

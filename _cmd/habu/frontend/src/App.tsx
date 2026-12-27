@@ -10,9 +10,12 @@ import Todos from "./Todos";
 import Work from "./Work";
 import { chooseFolder, message, stamp, todoCount } from "./view";
 
+const FETCHES = 8; // origin をまとめて取得するときに、同時に取得する数
 const STALE_MS = 10 * 60 * 1000; // これより前に調べた結果なら、ウィンドウに戻ったときに調べ直す
 
 export type OpenIn = (app: string, where: "claude" | "code" | "folder" | "terminal" | "github") => void;
+
+export type Failure = { name: string; error: string; at: number };
 
 type Page = "work" | "todos";
 
@@ -26,6 +29,8 @@ export default function App() {
   const [page, setPage] = useState<Page>("work");
   const [folder, setFolder] = useState<Folder | null>(null); // 選んで、登録しようとしているフォルダ
   const [notice, setNotice] = useState("");
+  const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null); // origin をまとめて取得している
+  const [failures, setFailures] = useState<Failure[]>([]); // まとめて取得したときに、取得できなかったもの
 
   const busy = useRef(false);
   const again = useRef(false); // 調べている間に登録が変わったので、終わったらもう一度調べる
@@ -129,6 +134,29 @@ export default function App() {
     const dir = await chooseFolder("登録するフォルダを選ぶ");
     if (dir) inspect(dir);
   };
+  const fetchAll = async () => {
+    const rest = apps.filter((a) => a.git?.remote).map((a) => a.name);
+    const total = rest.length;
+    if (!total) return setNotice("origin のあるプロジェクトがありません");
+    let done = 0;
+    const failed: Failure[] = [];
+    const worker = async () => {
+      for (let name = rest.shift(); name; name = rest.shift()) {
+        try {
+          await api.FetchOnly(name);
+        } catch (e) {
+          failed.push({ name, error: message(e), at: Date.now() });
+        }
+        setFetching({ done: ++done, total });
+      }
+    };
+    setFetching({ done, total });
+    await Promise.all(Array.from({ length: FETCHES }, worker));
+    setFetching(null);
+    setFailures(failed.sort((a, b) => a.name.localeCompare(b.name)));
+    setNotice(failed.length ? `${total} 件のうち ${failed.length} 件の origin を取得できませんでした。「作業中」に理由を出しています` : `${total} 件の origin を取得しました`);
+    rescan();
+  };
   const onAdded = (ps: Project[]) => {
     const dirs = ps.map((p) => p.dir.toLowerCase());
     setFolder(null);
@@ -216,7 +244,7 @@ export default function App() {
                   ))}
                 </div>
               )}
-              <div hidden={!!app || page !== "work"}><Work apps={apps} found={found} onSelect={select} onRegister={inspect} /></div>
+              <div hidden={!!app || page !== "work"}><Work apps={apps} found={found} failures={failures} onSelect={select} onRegister={inspect} /></div>
               <div hidden={!!app || page !== "todos"}><Todos apps={apps} inbox={report.inbox ?? []} onSelect={select} onInbox={onInbox} onNotice={setNotice} /></div>
             </>
           )}
@@ -227,10 +255,13 @@ export default function App() {
 
       <footer className="status">
         <span role="status">
-          {scanning ? (report ? `調べ直しています(今の表示は ${stamp(report.generated)} のもの)` : "調べています") : report && `${stamp(report.generated)} に調べた状態`}
+          {fetching ? `origin を取得しています(${fetching.done} / ${fetching.total})` : scanning ? (report ? `調べ直しています(今の表示は ${stamp(report.generated)} のもの)` : "調べています") : report && `${stamp(report.generated)} に調べた状態`}
         </span>
         {report && (
-          <button onClick={refresh} disabled={scanning} title="F5">調べ直す</button>
+          <>
+            <button onClick={refresh} disabled={scanning} title="F5">調べ直す</button>
+            <button onClick={fetchAll} disabled={!!fetching} title="登録したもの全部で git fetch origin をする。手元のブランチとファイルは変わらない">origin をまとめて取得</button>
+          </>
         )}
         <span className="version">{version}</span>
       </footer>

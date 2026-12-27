@@ -68,6 +68,14 @@ export function Fetch(app: string): $CancellablePromise<status$0.Detail | null> 
 }
 
 /**
+ * FetchOnly は origin の情報を取り直すだけで、調べ直さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
+ * 名前やパスワードを聞く画面は出さない。
+ */
+export function FetchOnly(app: string): $CancellablePromise<void> {
+    return $Call.ByID(2928516564, app);
+}
+
+/**
  * Inspect は選んだフォルダと、その中で登録できるフォルダを調べる。
  */
 export function Inspect(dir: string): $CancellablePromise<status$0.Folder | null> {

@@ -378,12 +378,35 @@ func newFileDiff(file string) (*Diff, error) {
 }
 
 // Fetch は origin の情報を取り直す(git fetch)。手元のブランチとファイルは変わらない。
-func Fetch(dir string) error {
+func Fetch(dir string) error { return fetch(dir) }
+
+// FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さず、要るなら失敗させる。
+// まとめて取得するときに、画面がいくつも出ないようにするため。
+func FetchQuiet(dir string) error {
+	return fetch(dir,
+		"GCM_INTERACTIVE=never",     // Git Credential Manager(Windows の Git に付いてくるもの)
+		"GIT_ASKPASS=",              // 空にすると、core.askPass と SSH_ASKPASS も使われない
+		"SSH_ASKPASS_REQUIRE=never", // ssh が自分で出すもの
+	)
+}
+
+func fetch(dir string, env ...string) (err error) {
+	// 取得に失敗しても git は FETCH_HEAD を空にして日時を変えるので、前に取得した時刻が分かるように戻す
+	head := filepath.Join(dir, ".git", "FETCH_HEAD")
+	if fi, e := os.Stat(head); e == nil {
+		if b, e := os.ReadFile(head); e == nil {
+			defer func() {
+				if err != nil && os.WriteFile(head, b, fi.Mode()) == nil {
+					os.Chtimes(head, time.Time{}, fi.ModTime())
+				}
+			}()
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 	defer cancel()
 	cmd := gitCommand("-C", dir, "fetch", "--quiet", "origin")
 	// 端末が無いので、名前やパスワードを聞かれたら待たずに失敗させる(Windows の資格情報の画面は出る)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), env...)
 	cmd.WaitDelay = time.Second
 	var msg strings.Builder
 	cmd.Stderr = &msg
@@ -392,7 +415,7 @@ func Fetch(dir string) error {
 	}
 	stop := context.AfterFunc(ctx, func() { cmd.Process.Kill() })
 	defer stop()
-	err := cmd.Wait()
+	err = cmd.Wait()
 	switch {
 	case ctx.Err() != nil:
 		return errors.New("origin からの返事が無いので、取得をやめました")

@@ -2,11 +2,15 @@ package status
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // draw はグラフを1行ずつの文字にする。[+3] はまとめた点、* は origin に無い点。
@@ -272,8 +276,48 @@ func TestFetch(t *testing.T) {
 		t.Errorf("取得のあと: %+v", d.App.Git)
 	}
 	wantGraph(t, d, "head main: m1 m2 m3", "origin origin/main <2: ほかの PC から{origin/main}")
+	old := time.Date(2026, 1, 2, 3, 4, 5, 0, time.Local)
+	if err := os.Chtimes(filepath.Join(dir, ".git", "FETCH_HEAD"), old, old); err != nil {
+		t.Fatal(err)
+	}
 	gitAt(t, dir, 1, "remote", "set-url", "origin", filepath.Join(dir, "nai"))
 	if err := Fetch(dir); err == nil || !strings.Contains(err.Error(), "取得できませんでした") {
 		t.Errorf("無い origin: %v", err)
+	}
+	if after := detail(t, dir).App.Git.FetchedAt; after == nil || !after.Equal(old) {
+		t.Errorf("取得に失敗したのに、取得した時刻が %v から %v に変わった", old, after)
+	}
+}
+
+// まとめて取得するときは、名前やパスワードを聞くプログラムを動かさないこと
+func TestFetchQuietDoesNotAsk(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("聞くプログラムをシェルスクリプトで作るため")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="x"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	dir := newRepo(t)
+	asked, ask := filepath.Join(t.TempDir(), "asked"), filepath.Join(t.TempDir(), "ask.sh")
+	if err := os.WriteFile(ask, []byte("#!/bin/sh\necho x >> '"+asked+"'\necho x\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitAt(t, dir, 1, "remote", "set-url", "origin", srv.URL+"/x.git")
+	t.Setenv("GIT_ASKPASS", ask)
+	t.Setenv("SSH_ASKPASS", ask)
+	t.Setenv("GIT_CONFIG_COUNT", "0") // 動かす環境が credential.interactive を切っていても、聞くように
+	if err := FetchQuiet(dir); err == nil {
+		t.Error("取得できたことになっている")
+	}
+	if _, err := os.Stat(asked); err == nil {
+		t.Error("FetchQuiet が聞いた")
+	}
+	if err := Fetch(dir); err == nil {
+		t.Error("取得できたことになっている")
+	}
+	if _, err := os.Stat(asked); err != nil {
+		t.Error("Fetch は聞くはず")
 	}
 }

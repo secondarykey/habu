@@ -8,7 +8,7 @@
 
 はじめは「作業中」を出す。左上の「habu」を押すといつでもここに戻り、上のタブで「課題」に切り替える。
 
-- **作業中** — 手が途中・push するだけ・置きっぱなしのアプリと、まだ登録していないリポジトリ
+- **作業中** — 手が途中・push するだけ・origin が進んでいる・置きっぱなしのアプリと、まだ登録していないリポジトリ
 - **課題** — 全アプリの `TODO.md` の終わっていない課題。`INBOX.md` のメモもここに出て、1行ずつ足せる
 - **アプリごと** — origin との差(コミットのグラフ)、未コミットと push すると出ていくファイル、課題、版とビルド、ほかのブランチと worktree。Claude Code・VS Code・フォルダ・Git Bash・GitHub で開く(Git Bash が無ければ、Windows のターミナルかコマンドプロンプト)
   - グラフの点を押すとそのコミットの中身、ファイルを押すと diff が出る。読むだけで、コミットや取り消しはできない
@@ -25,6 +25,8 @@
 ツリーは、名前・概要・技術・メモの言葉で絞れる。右のボタンを押すと、状態と、未コミット・未push・課題あり・「GitHub に無い」などの条件でも絞れる(選んだものすべてに当てはまるものを出す)。
 
 開くとすぐ前に調べた結果を出し、裏で調べ直す。F5 か「調べ直す」のほか、10 分より前の結果のままウィンドウに戻ったときも調べ直す。開いているアプリの Git は、そのつど調べ直す。アプリのファイルは書き換えない。
+
+origin との差は、最後に取得したときの origin と比べる。下の「origin をまとめて取得」で、登録したもの全部で `git fetch origin` をして調べ直す。ログインが要るものは、画面がいくつも出ないように聞かずに飛ばし、取得できなかった理由を「作業中」に出す。
 
 前の結果はキャッシュのフォルダの `habu/report.json` に置く。試すときは、`-data` で別のデータのフォルダを渡せる。
 
@@ -82,6 +84,8 @@ habu-cli status --json           # 全アプリを JSON で出す(AI やほか�
 habu-cli status --json editor    # アプリを選ぶ(game/editor でも、名前だけでもよい)
 ```
 
+`habu-cli rules` は、AI エージェントが登録したものを横断して扱うときの決まり([rules.md](_cmd/habu-cli/rules.md))を出す。`TODO.md` の書き方もここにある。自分の決まりは、エージェントを動かすフォルダの `RULES.md` に書くと、そちらが優先される。
+
 アプリは `group` で分ける。
 
 | group | 意味 |
@@ -94,7 +98,7 @@ habu-cli status --json editor    # アプリを選ぶ(game/editor でも、名�
 | `error` | フォルダが見つからないか、Git の状態を調べられなかった(理由は `error`) |
 
 - `git.unpushed` は origin のどのブランチにも無いコミットの数。`git.ahead` は `git.upstream` より先のコミットの数
-- origin とは、最後に取得した時点(`git.fetchedAt`)の情報で比べる。habu は `git fetch` しない
+- origin とは、最後に取得した時点(`git.fetchedAt`)の情報で比べる。`habu-cli` は `git fetch` しない(画面の「origin をまとめて取得」か「取得し直す」でする)
 - 最後に動いた日は、コミットと、未コミットのファイルの更新日の新しいほう。`TODO.md` の更新日は数えない(habu から課題を足しただけのアプリが作業中に見えるため)
 - リモートの URL に書いてあるトークンやパスワードは出さない(画面も同じ)
 
@@ -112,5 +116,5 @@ habu-cli status --json editor    # アプリを選ぶ(game/editor でも、名�
 - `api/` — 画面が呼ぶ処理(登録・調べ直す・詳しい中身・開く)。Wails には依存しない
 - `_cmd/habu/` — 画面。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`
 - `_cmd/build.go` — 画面の版上げ・ビルド・インストール
-- `_cmd/habu-cli/` — コマンド。`_` で始まるフォルダは `./...` に入らないので、テストは `go test ./... ./_cmd/habu-cli`
-- `commands/` — Claude Code のコマンドの元(`/do` `/todo` `/triage` `/habu`)。使うときは `.claude/commands/` へ写す(`.claude/` は Git に入れない)
+- `_cmd/habu-cli/` — コマンド。`rules.md` は `habu-cli rules` で出す決まり。`_` で始まるフォルダは `./...` に入らないので、テストは `go test ./... ./_cmd/habu-cli`
+- `commands/` — Claude Code のコマンドの元(`/do` `/todo` `/triage` `/habu`)。`habu-cli` があればどのフォルダでも動くので、使うところの `.claude/commands/` へ写す(`.claude/` は Git に入れない)

@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { Group, type AppStatus, type Found } from "../bindings/github.com/secondarykey/habu/status";
-import { changes, remains, shortName, unmerged, unpushed, when, worktrees } from "./view";
+import type { Failure } from "./App";
+import { behind, changes, remains, shortName, unmerged, unpushed, when, worktrees } from "./view";
 
-type Props = { apps: AppStatus[]; found: Found[]; onSelect: (name: string) => void; onRegister: (dir: string) => void };
+type Props = { apps: AppStatus[]; found: Found[]; failures: Failure[]; onSelect: (name: string) => void; onRegister: (dir: string) => void };
 
 const newest = (a: AppStatus, b: AppStatus) => Date.parse(b.lastActivity ?? "0") - Date.parse(a.lastActivity ?? "0");
 
-export default function Work({ apps, found, onSelect, onRegister }: Props) {
+export default function Work({ apps, found, failures, onSelect, onRegister }: Props) {
   const [showStale, setShowStale] = useState(false);
   const of = (g: Group) => apps.filter((a) => a.group === g);
   const failed = of(Group.Error);
   const doing = of(Group.Doing).sort(newest);
   const push = of(Group.Push).sort((a, b) => unpushed(b) - unpushed(a));
   const stale = of(Group.Stale).sort(newest);
+  const ahead = apps.filter((a) => behind(a) > 0).sort((a, b) => behind(b) - behind(a));
+  const unfetched = failures.flatMap((f) => apps.filter((a) => a.name === f.name && !(Date.parse(a.git?.fetchedAt ?? "") > f.at)).map((app) => ({ app, error: f.error })));
 
   return (
     <div className="page">
@@ -75,6 +78,40 @@ export default function Work({ apps, found, onSelect, onRegister }: Props) {
         </div>
         {push.length === 0 && <p className="none">ありません。</p>}
       </section>
+
+      {ahead.length > 0 && (
+        <section>
+          <div className="heading">
+            <h2>origin が進んでいる</h2>
+            <span>今のブランチに、まだ取り込んでいないコミットが origin にあるもの</span>
+          </div>
+          <div className="tiles">
+            {ahead.map((a) => (
+              <button key={a.name} onClick={() => onSelect(a.name)}>
+                <span className="name"><Name app={a} /></span>
+                <span className="branch">{behind(a)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {unfetched.length > 0 && (
+        <section>
+          <div className="heading">
+            <h2>origin を取得できなかったもの</h2>
+            <span>ログインが要るときは、プロジェクトの画面の「取得し直す」で聞かれます</span>
+          </div>
+          <ul className="failed">
+            {unfetched.map(({ app, error }) => (
+              <li key={app.name}>
+                <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
+                <span>{error}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {stale.length > 0 && (
         <section>

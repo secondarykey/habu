@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Group, type AppStatus } from "../bindings/github.com/secondarykey/habu/status";
-import { AGENTS_WARN, changes, kb, todoCount, unmerged, unpushed } from "./view";
+import { AGENTS_WARN, behind, changes, kb, todoCount, unmerged, unpushed } from "./view";
 
 export type Conditions = { query: string; state: string; marks: string[] };
 export const NONE: Conditions = { query: "", state: "", marks: [] };
@@ -8,6 +8,7 @@ export const NONE: Conditions = { query: "", state: "", marks: [] };
 const MARKS: [string, (a: AppStatus) => boolean][] = [
   ["未コミット", (a) => changes(a).length > 0],
   ["未push", (a) => unpushed(a) > 0],
+  ["origin が進んでいる", (a) => behind(a) > 0],
   ["取り込み前", (a) => unmerged(a).length > 0],
   ["課題あり", (a) => todoCount(a) > 0],
   ["GitHub に無い", (a) => !!a.git && !a.git.github],

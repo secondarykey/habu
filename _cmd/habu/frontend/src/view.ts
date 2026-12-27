@@ -11,6 +11,8 @@ const MAX_FILES = 3;
 export const doingTodos = (a: AppStatus): TodoLine[] => (a.todos ?? []).flatMap((t) => (t.items ?? []).filter((i) => i.doing));
 
 export const unpushed = (a: AppStatus) => a.git?.unpushed ?? 0;
+/** 今のブランチの origin 側にあって、手元に無いコミットの数 */
+export const behind = (a: AppStatus) => a.git?.behind ?? 0;
 export const changes = (a: AppStatus) => a.git?.changes ?? [];
 export const unmerged = (a: AppStatus) => a.git?.unmerged ?? [];
 export const worktrees = (a: AppStatus) => a.git?.worktrees ?? [];
