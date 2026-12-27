@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Window } from "@wailsio/runtime";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
-import type { AppStatus, Folder, Project, Report } from "../bindings/github.com/secondarykey/habu/status";
-import List from "./List";
+import { Group, type AppStatus, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import { Register } from "./Register";
 import Repo from "./Repo";
 import Sidebar from "./Sidebar";
 import Split from "./Split";
 import Todos from "./Todos";
 import Work from "./Work";
-import { chooseFolder, message, stamp } from "./view";
+import { chooseFolder, message, stamp, todoCount } from "./view";
 
 const STALE_MS = 10 * 60 * 1000; // これより前に調べた結果なら、ウィンドウに戻ったときに調べ直す
 
 export type OpenIn = (app: string, where: "claude" | "code" | "folder" | "terminal" | "github") => void;
 
-export type Page = "work" | "todos" | "list";
+type Page = "work" | "todos";
 
 export default function App() {
   const [version, setVersion] = useState("");
@@ -116,7 +115,7 @@ export default function App() {
     again.current = true; // 調べている途中のものには、足したメモが入っていない
     setReport((r) => r && { ...r, inbox });
   };
-  // アプリごとの画面で調べ直した分を、一覧にも出す
+  // アプリごとの画面で調べ直した分を、ツリーや「作業中」にも出す
   const update = useCallback((next: AppStatus) => {
     setReport((r) => r && { ...r, apps: (r.apps ?? []).map((a) => (a?.name === next.name ? next : a)) });
   }, []);
@@ -153,11 +152,15 @@ export default function App() {
   const found = report?.found ?? [];
   const app = apps.find((a) => a.name === selected);
   const groups = [...new Set(apps.map((a) => a.category))];
+  const pages: [Page, string, number][] = [
+    ["work", "作業中", apps.filter((a) => a.group === Group.Doing).length],
+    ["todos", "課題", apps.reduce((n, a) => n + todoCount(a), 0)],
+  ];
 
   return (
     <div className="window">
       <header className="titlebar" onDoubleClick={() => Window.ToggleMaximise()}>
-        <span className="brand">habu</span>
+        <button className="brand" title="作業中を出す" onClick={() => openPage("work")} onDoubleClick={(e) => e.stopPropagation()}>habu</button>
         <div className="controls" onDoubleClick={(e) => e.stopPropagation()}>
           <button aria-label="最小化" onClick={() => Window.Minimise()}>
             <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" /></svg>
@@ -174,7 +177,7 @@ export default function App() {
       <div className="body" inert={!!folder}>
         {report && (
           <>
-            <Sidebar apps={apps} page={page} selected={app ? selected : ""} onPage={openPage} onSelect={select} onRegister={register} />
+            <Sidebar apps={apps} selected={app ? selected : ""} onSelect={select} onRegister={register} />
             <Split />
           </>
         )}
@@ -203,12 +206,18 @@ export default function App() {
           ) : (
             app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} groups={groups} onApp={update} onOpen={open} onNotice={setNotice} onEdited={onEdited} onRemoved={onRemoved} />
           )}
-          {/* 絞り込みや並べ方が、プロジェクトを開いて戻っても残るように、出したまま隠す */}
+          {/* 絞り込みや開いたものが、プロジェクトを開いて戻っても残るように、出したまま隠す */}
           {report && apps.length > 0 && (
             <>
+              {!app && (
+                <div className="tabs" role="group" aria-label="画面">
+                  {pages.map(([p, label, n]) => (
+                    <button key={p} aria-pressed={page === p} onClick={() => openPage(p)}>{label} <span>{n}</span></button>
+                  ))}
+                </div>
+              )}
               <div hidden={!!app || page !== "work"}><Work apps={apps} found={found} onSelect={select} onRegister={inspect} /></div>
               <div hidden={!!app || page !== "todos"}><Todos apps={apps} inbox={report.inbox ?? []} onSelect={select} onInbox={onInbox} onNotice={setNotice} /></div>
-              <div hidden={!!app || page !== "list"}><List apps={apps} onSelect={select} /></div>
             </>
           )}
         </main>

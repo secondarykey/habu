@@ -6,7 +6,7 @@ import Files from "./Files";
 import Graph from "./Graph";
 import { Edit, Remove } from "./Register";
 import { Name } from "./Work";
-import { baseName, kb, message, stamp, unmerged, unpushed, versions, when, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, kb, message, stamp, unmerged, unpushed, versions, when, workflows, worktrees } from "./view";
 
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
@@ -106,6 +106,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
     [".github", workflows(app)],
     ["AGENTS.md", app.agents < 0 ? "" : kb(app.agents)],
   ].filter(([, v]) => v);
+  const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
   const work = detail?.work ?? [];
   const push = detail?.push ?? [];
   const oldFetch = !g?.fetchedAt || Date.now() - Date.parse(g.fetchedAt) > OLD_FETCH;
@@ -127,10 +128,11 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
             </div>
           ))}
           {app.summary && <p>{app.summary}</p>}
-          {(app.state || app.release) && (
+          {(app.state || app.release || app.lastActivity) && (
             <p className="notes">
               {app.state && <span>{app.state}</span>}
               {app.release && <span>公開先: {app.release}</span>}
+              {app.lastActivity && <span>最後に動いた日: {when(app.lastActivity)}</span>}
             </p>
           )}
           {app.memo && <p className="memo">{app.memo}</p>}
@@ -236,7 +238,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           {setup.length > 0 && (
             <section>
               <div className="heading"><h2>版とビルド</h2></div>
-              <dl className="setup">{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="wrap">{v}</dd></div>)}</dl>
+              <dl className="setup">{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
             </section>
           )}
           {(branches.length > 0 || trees.length > 0) && (
