@@ -75,6 +75,7 @@ export default function App() {
       .then((s) => {
         setVersion(s.version);
         setTerminal(s.terminal);
+        setNotice(s.notice);
         setReport(s.report);
         generated.current = s.report?.generated ?? "";
         refresh();

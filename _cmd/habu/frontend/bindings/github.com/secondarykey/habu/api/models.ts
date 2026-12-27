@@ -32,6 +32,11 @@ export interface State {
     "terminal": string;
 
     /**
+     * 知らせること。無ければ空
+     */
+    "notice": string;
+
+    /**
      * 前に調べた結果。無ければ null
      */
     "report": status$0.Report | null;

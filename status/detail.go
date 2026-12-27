@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/secondarykey/habu/log"
 )
 
 // Detail は1つのアプリの詳しい中身。
@@ -391,6 +393,14 @@ func FetchQuiet(dir string) error {
 }
 
 func fetch(dir string, env ...string) (err error) {
+	start := time.Now()
+	defer func() {
+		if err != nil {
+			log.Warn("origin を取得できませんでした", "dir", dir, "err", err)
+			return
+		}
+		log.Info("origin を取得しました", "dir", dir, "time", time.Since(start).Round(time.Millisecond))
+	}()
 	// 取得に失敗しても git は FETCH_HEAD を空にして日時を変えるので、前に取得した時刻が分かるように戻す
 	head := filepath.Join(dir, ".git", "FETCH_HEAD")
 	if fi, e := os.Stat(head); e == nil {

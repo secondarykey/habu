@@ -9,10 +9,11 @@ package main
 import (
 	"embed"
 	"flag"
-	"log"
+	"os"
 	"strings"
 
 	"github.com/secondarykey/habu/api"
+	"github.com/secondarykey/habu/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -43,23 +44,30 @@ func displayVersion() string {
 	return v
 }
 
-func main() {
+func main() { os.Exit(run()) }
+
+func run() int {
 	data := flag.String("data", "", "登録したもの(projects.json)と INBOX.md を置くフォルダ")
 	flag.Parse()
-	log.Printf("habu %s %s", displayVersion(), buildCommit)
+	logs, notice := startLog(*data)
+	defer logs.Close()
+	log.Notice("起動", "version", displayVersion(), "commit", buildCommit)
 
 	terminalName, openTerminal := terminal()
-	svc, err := api.New(api.Options{Data: *data, Version: displayVersion(), Open: openExternal, Terminal: openTerminal, TerminalName: terminalName})
+	svc, err := api.New(api.Options{Data: *data, Version: displayVersion(), Open: openExternal, Terminal: openTerminal, TerminalName: terminalName, Notice: notice})
 	if err != nil {
-		log.Fatal(err)
+		log.Error("起動できません", "err", err)
+		return 1
 	}
 
 	var window *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "habu",
 		Description: "手元のリポジトリを横断して見る",
-		Services:    []application.Service{application.NewService(svc)},
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		// 渡さないと、wails3 build の exe では Wails のログ(エラーも)が捨てられる
+		Logger:   log.Logger(),
+		Services: []application.Service{application.NewService(svc)},
+		Assets:   application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		// 枠の無いウィンドウの、大きさを変えられる端の幅。何も渡さないと 5px で、つかみにくい
 		Flags: map[string]any{"system.resizeHandleWidth": 8, "system.resizeHandleHeight": 8},
 		SingleInstance: &application.SingleInstanceOptions{
@@ -83,6 +91,8 @@ func main() {
 		URL:              "/",
 	})
 	if err := app.Run(); err != nil {
-		log.Fatal(err)
+		log.Error("異常終了", "err", err)
+		return 1
 	}
+	return 0
 }

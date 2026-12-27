@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/secondarykey/habu/log"
 )
 
 // 1つのリポジトリの Git の状態を調べる。
@@ -11,6 +13,9 @@ import (
 func git(dir string, args ...string) (string, error) {
 	cmd := gitCommand(append([]string{"--no-optional-locks", "-C", dir}, args...)...)
 	b, err := cmd.Output()
+	if err != nil { // 無いものを尋ねただけのことも多い
+		log.Debug("git が失敗しました", "dir", dir, "args", args, "err", err)
+	}
 	return strings.TrimSpace(string(b)), err
 }
 

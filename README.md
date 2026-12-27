@@ -28,6 +28,8 @@
 
 origin との差は、最後に取得したときの origin と比べる。下の「origin をまとめて取得」で、登録したもの全部で `git fetch origin` をして調べ直す。ログインが要るものは、画面がいくつも出ないように聞かずに飛ばし、取得できなかった理由を「作業中」に出す。
 
+ログはデータのフォルダの `logs` に、日ごとのファイルで 10 日分残す。`wails3 build` の exe は `habu_<日付>.log` に起動・登録の変更・警告・エラーを、`wails3 dev` は `habu-dev_<日付>.log` とターミナルに、調べ直しや取得にかかった時間も出す。Wails のログも同じファイルに入る。異常終了したときの中身は `habu_crash.log`。
+
 前の結果はキャッシュのフォルダの `habu/report.json` に置く。試すときは、`-data` で別のデータのフォルダを渡せる。
 
 ```
@@ -114,6 +116,7 @@ habu-cli status --json editor    # アプリを選ぶ(game/editor でも、名�
   - `report.go` — 調べた結果(`Report`)
   - `detail.go`・`graph.go` — 1つのアプリの詳しい中身(変更したファイル・diff・コミットのグラフ)。画面だけが使う
 - `api/` — 画面が呼ぶ処理(登録・調べ直す・詳しい中身・開く)。Wails には依存しない
+- `log/` — ログ([wenteasy/log](https://github.com/wenteasy/log) が土台)。ログはどこからもここの関数で出す。出口は画面の `main.go` が決める
 - `_cmd/habu/` — 画面。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`
 - `_cmd/build.go` — 画面の版上げ・ビルド・インストール
 - `_cmd/habu-cli/` — コマンド。`rules.md` は `habu-cli rules` で出す決まり。`_` で始まるフォルダは `./...` に入らないので、テストは `go test ./... ./_cmd/habu-cli`

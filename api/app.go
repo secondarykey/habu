@@ -5,13 +5,16 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/secondarykey/habu/log"
 	"github.com/secondarykey/habu/status"
 )
 
@@ -22,6 +25,7 @@ type Options struct {
 	Open         func(string) error     // URL かフォルダを、OS で関連付けられたもので開く
 	Terminal     func(dir string) error // フォルダでターミナルを開く。無ければ画面にボタンを出さない
 	TerminalName string                 // ターミナルの名前(Git Bash など)
+	Notice       string                 // 開いたときに画面で知らせること(ログを書けないなど)。無ければ空
 	Cache        string                 // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
 }
 
@@ -41,6 +45,7 @@ type App struct {
 type State struct {
 	Version  string         `json:"version"`
 	Terminal string         `json:"terminal"` // ターミナルを開くボタンの名前。開けなければ空
+	Notice   string         `json:"notice"`   // 知らせること。無ければ空
 	Report   *status.Report `json:"report"`   // 前に調べた結果。無ければ null
 }
 
@@ -69,7 +74,11 @@ func New(opt Options) (_ *App, err error) {
 	}
 	a := &App{opt: opt}
 	var c cached
-	if readJSON(a.cacheFile(), &c) == nil && c.Data == opt.Data {
+	if err := readJSON(a.cacheFile(), &c); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Warn("前に調べた結果を読めません", "err", err)
+		}
+	} else if c.Data == opt.Data {
 		a.report = c.Report
 	}
 	return a, nil
@@ -81,7 +90,7 @@ func (a *App) cacheFile() string { return filepath.Join(a.opt.Cache, "report.jso
 func (a *App) State() State {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return State{Version: a.opt.Version, Terminal: a.opt.TerminalName, Report: a.report}
+	return State{Version: a.opt.Version, Terminal: a.opt.TerminalName, Notice: a.opt.Notice, Report: a.report}
 }
 
 // Refresh は全アプリを調べ直す。
@@ -91,12 +100,19 @@ func (a *App) Refresh() (*status.Report, error) {
 	a.mu.Lock()
 	edits := a.edits
 	a.mu.Unlock()
+	start := time.Now()
 	apps, err := status.Load(a.opt.Data)
 	if err != nil {
 		return nil, err
 	}
 	r := status.NewReport(a.opt.Data, apps)
 	r.Found = status.Unregistered(apps)
+	log.Info("調べ直しました", "apps", len(r.Apps), "time", time.Since(start).Round(time.Millisecond))
+	for _, x := range r.Apps {
+		if x.Error != "" {
+			log.Warn("調べられませんでした", "name", x.Name, "err", x.Error)
+		}
+	}
 	a.mu.Lock()
 	current := a.edits == edits // 調べている間に登録が変わったら、前の登録の結果なので使わない
 	if current {
@@ -107,7 +123,9 @@ func (a *App) Refresh() (*status.Report, error) {
 		return r, nil
 	}
 	// 次に開いたときに先に出すためのもの。書けなくても今の表示には困らない
-	_ = writeJSON(a.cacheFile(), cached{Data: a.opt.Data, Report: r})
+	if err := writeJSON(a.cacheFile(), cached{Data: a.opt.Data, Report: r}); err != nil {
+		log.Warn("調べた結果を残せません", "err", err)
+	}
 	return r, nil
 }
 
@@ -122,6 +140,9 @@ func (a *App) AddProjects(ps []status.Project) (added []status.Project, err erro
 		added, err = status.AddProjects(data, ps)
 		return err
 	})
+	for _, p := range added {
+		log.Notice("登録しました", "name", p.ID(), "dir", p.Dir)
+	}
 	return added, err
 }
 
@@ -145,6 +166,7 @@ func (a *App) EditProject(app string, next status.Project) (*Edited, error) {
 	if err != nil {
 		return nil, err
 	}
+	log.Notice("登録を変えました", "name", s.Name, "to", p.ID(), "dir", p.Dir)
 	r := a.replace(s.Dir, func(x status.AppStatus) *status.AppStatus {
 		x.Name, x.Category, x.Dir = p.ID(), p.Cat, p.Dir
 		x.State, x.Summary, x.Release, x.Memo = p.State, p.Summary, p.Release, p.Memo
@@ -162,6 +184,7 @@ func (a *App) RemoveProject(app string) (*status.Report, error) {
 	if err := a.editProjects(func(data string) error { return status.RemoveProject(data, s.Name, s.Dir) }); err != nil {
 		return nil, err
 	}
+	log.Notice("登録を削除しました", "name", s.Name, "dir", s.Dir)
 	return a.replace(s.Dir, func(status.AppStatus) *status.AppStatus { return nil }), nil
 }
 
