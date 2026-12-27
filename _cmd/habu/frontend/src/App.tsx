@@ -136,7 +136,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
     again.current = true; // 調べている途中のものには、書き換える前の課題が入っている
     if (e.app) update(e.app);
     setTodoEdits((n) => n + 1);
-    setUndo(e.undo ? { id: e.undo, done } : null);
+    setUndo(e.undo ? { id: e.undo, done: [done, e.added && t.todoStaged, e.note].filter(Boolean).join(t.sentence) } : null);
     setNotice("");
   }, [update]);
   const undoTodo = async (id: number) => {

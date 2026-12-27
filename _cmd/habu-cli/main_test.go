@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,7 +84,13 @@ func TestTodoCreate(t *testing.T) {
 	if _, err := os.Stat(file); err == nil {
 		t.Fatal("書き方が違うのに作った")
 	}
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
 	do(0, "create")
+	if out, err := exec.Command("git", "-C", dir, "status", "--porcelain").Output(); err != nil || string(out) != "A  TODO.md\n" {
+		t.Errorf("git add していない: %q %v", out, err)
+	}
 	if b, err := os.ReadFile(file); err != nil || string(b) != status.NewTodo() {
 		t.Errorf("%q, %v", b, err)
 	}

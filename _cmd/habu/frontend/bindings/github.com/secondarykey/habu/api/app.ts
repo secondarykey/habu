@@ -47,7 +47,7 @@ export function Commit(app: string, hash: string): $CancellablePromise<status$0.
 }
 
 /**
- * CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作る。
+ * CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作り、git add する。
  */
 export function CreateTodo(app: string, text: status$0.TodoText): $CancellablePromise<$models.TodoEdited | null> {
     return $Call.ByID(493662410, app, text);

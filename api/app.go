@@ -296,8 +296,10 @@ func checkTodo(s *status.AppStatus, file string) error {
 
 // TodoEdited は TODO.md を書き換えた結果。
 type TodoEdited struct {
-	App  *status.AppStatus `json:"app"`  // 調べ直した状態
-	Undo int               `json:"undo"` // UndoTodo に渡す番号。何も変わらなかったら 0
+	App   *status.AppStatus `json:"app"`   // 調べ直した状態
+	Undo  int               `json:"undo"`  // UndoTodo に渡す番号。何も変わらなかったら 0
+	Added bool              `json:"added"` // TODO.md を新しく作って git add した
+	Note  string            `json:"note"`  // TODO.md を新しく作ったが、git add できなかった理由。無ければ空
 }
 
 // TodoSource は課題の文を、書いてあるままの形で、書ける欄と一緒に返す。
@@ -317,7 +319,7 @@ func (a *App) AddTodo(app, file string, at int, place status.TodoPlace, text sta
 	return a.editTodo(app, file, "足しました", func() (*status.TodoChange, error) { return status.AddTodo(file, at, place, text) })
 }
 
-// CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作る。
+// CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作り、git add する。
 func (a *App) CreateTodo(app string, text status.TodoText) (*TodoEdited, error) {
 	s, err := a.find(app)
 	if err != nil {
@@ -372,10 +374,13 @@ func (a *App) editTodo(app, file, done string, edit func() (*status.TodoChange, 
 		if c != nil {
 			a.undoID++
 			a.undo = &todoUndo{a.undoID, app, c}
-			out.Undo = a.undoID
+			out.Undo, out.Added, out.Note = a.undoID, c.Added, c.Note
 		}
 		a.mu.Unlock()
 		log.Info("TODO.md: "+done, "name", app)
+		if out.Note != "" {
+			log.Warn("TODO.md: "+out.Note, "name", app)
+		}
 		return status.UpdatePart(s, status.PartTodos, dirs)
 	})
 	if err != nil {

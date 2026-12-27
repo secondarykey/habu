@@ -39,6 +39,9 @@ type TodoChange struct {
 	File          string
 	before, after []byte
 	created       bool // ファイルを新しく作った
+
+	Added bool   // 新しく作って git add した
+	Note  string // 新しく作ったが git add できなかった理由
 }
 
 // errTodoChanged は、調べたあとで TODO.md が変わっていた。
@@ -104,16 +107,10 @@ func CreateTodo(dir string, text TodoText) (*TodoChange, error) {
 	return createTodo(dir, line+"\n")
 }
 
-// CreateEmptyTodo は、TODO.md の無いフォルダ dir に、課題のまだ無い TODO.md を作り、そのパスを返す。
-func CreateEmptyTodo(dir string) (string, error) {
-	c, err := createTodo(dir, "")
-	if err != nil {
-		return "", err
-	}
-	return c.File, nil
-}
+// CreateEmptyTodo は、TODO.md の無いフォルダ dir に、課題のまだ無い TODO.md を作る。
+func CreateEmptyTodo(dir string) (*TodoChange, error) { return createTodo(dir, "") }
 
-// createTodo は NewTodo のあとに rows を続けた TODO.md を作る。もうあれば何も書かない。
+// createTodo は NewTodo のあとに rows を続けた TODO.md を作り、git add する。もうあれば何も書かない。
 func createTodo(dir, rows string) (*TodoChange, error) {
 	for _, name := range todoNames {
 		file := filepath.Join(dir, name)
@@ -131,6 +128,7 @@ func createTodo(dir, rows string) (*TodoChange, error) {
 		os.Remove(c.File)
 		return nil, err
 	}
+	c.Added, c.Note = addTodo(c.File)
 	return c, nil
 }
 
@@ -272,13 +270,18 @@ func remove(e *todoEntry) (*todoPatch, error) {
 	return &todoPatch{at: e.at, end: e.end}, nil
 }
 
-// Undo は書き換える前に戻す。新しく作ったものなら消す。書き換えたあとで何か変わっていたら戻さない。
+// Undo は書き換える前に戻す。新しく作ったものなら、git add も取り消して消す。書き換えたあとで何か変わっていたら戻さない。
 func (c *TodoChange) Undo() error {
 	if c.created {
 		if b, err := os.ReadFile(c.File); err != nil {
 			return err
 		} else if !bytes.Equal(b, c.after) {
 			return errTodoChanged()
+		}
+		if c.Added {
+			if err := unaddTodo(c.File); err != nil {
+				return err
+			}
 		}
 		return os.Remove(c.File)
 	}

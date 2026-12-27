@@ -2,7 +2,7 @@
 //
 //	habu-cli status                    作業中のものを画面に出す
 //	habu-cli status --json [名前...]   status.Report を JSON で出す
-//	habu-cli todo create               今いるフォルダに TODO.md のひな形を作る
+//	habu-cli todo create               今いるフォルダに TODO.md のひな形を作り、git add する
 //	habu-cli rules                     AI エージェントが従う共通の決まりを出す
 //	habu-cli version                   版を出す
 //
@@ -35,7 +35,7 @@ var rules string
 const usage = `使い方: habu-cli <コマンド>
 
   status [--json] [名前...]   登録したものの今の状態を出す(名前は グループ/名前 か、名前だけ)
-  todo create                 今いるフォルダに TODO.md のひな形を作る(もうあれば何もしない)
+  todo create                 今いるフォルダに TODO.md のひな形を作り、git add する(もうあれば何もしない)
   rules                       AI エージェントが従う共通の決まりを出す
   version                     版を出す
 `
@@ -80,12 +80,18 @@ func runTodo(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	file, err := status.CreateEmptyTodo(dir)
+	c, err := status.CreateEmptyTodo(dir)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintln(stdout, "作りました:", file)
+	fmt.Fprintln(stdout, "作りました:", c.File)
+	switch {
+	case c.Added:
+		fmt.Fprintln(stdout, "git add もしました(コミットはしていません)")
+	case c.Note != "":
+		fmt.Fprintln(stdout, c.Note)
+	}
 	return 0
 }
 

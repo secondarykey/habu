@@ -1,7 +1,8 @@
 // Package status は登録したアプリを見て回り、今の状態を調べる。
 //
 // 画面も `habu-cli status` も、ここで調べた同じ結果から作る。アプリのファイルで書き換えるのは、
-// 画面で直した TODO.md の行だけ(todoedit.go)。Git は書き換えない。
+// 画面で直した TODO.md の行だけ(todoedit.go)。Git は、新しく作った TODO.md を
+// git add するだけ(todoadd.go)。
 //
 //	apps, err := status.Load(data)       // 全アプリの Git と課題
 //	report := status.NewReport(data, apps) // 作業中のもの・枝・worktree まで調べて、JSON にできる形にする

@@ -76,4 +76,14 @@ export interface TodoEdited {
      * UndoTodo に渡す番号。何も変わらなかったら 0
      */
     "undo": number;
+
+    /**
+     * TODO.md を新しく作って git add した
+     */
+    "added": boolean;
+
+    /**
+     * TODO.md を新しく作ったが、git add できなかった理由。無ければ空
+     */
+    "note": string;
 }

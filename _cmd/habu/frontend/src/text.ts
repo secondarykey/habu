@@ -4,6 +4,7 @@
 const ja = {
   // 共通
   list: (xs: string[]) => xs.join("、"),
+  sentence: "。",
   more: (n: number) => `ほか ${n} 件`,
   items: (n: number) => `${n} 件`,
   of: (all: number, n: number) => `${all} 件のうち ${n} 件`,
@@ -151,6 +152,7 @@ const ja = {
   todoAdd: "足す",
   todoAdded: "課題を足しました",
   todoCreated: "TODO.md を作って、課題を足しました",
+  todoStaged: "git add もしてあります",
   todoSet: "課題を書き換えました",
   todoFinished: "課題を済みにしました",
   todoDropped: "課題を済みにして、行を消しました",
@@ -234,6 +236,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 const en: typeof ja = {
   list: (xs) => xs.join(", "),
+  sentence: ". ",
   more: (n) => `${n} more`,
   items: (n) => count(n, "item"),
   of: (all, n) => `${n} of ${all}`,
@@ -373,6 +376,7 @@ const en: typeof ja = {
   todoAdd: "Add",
   todoAdded: "To-do added",
   todoCreated: "Created TODO.md with the to-do",
+  todoStaged: "It is also added to Git",
   todoSet: "To-do updated",
   todoFinished: "Marked as done",
   todoDropped: "Marked as done and deleted the line",
