@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/status";
+import { t } from "./text";
 import { Name } from "./Work";
 import { doingTodos, message, todoCount } from "./view";
 
@@ -14,7 +15,9 @@ type Props = {
   onNotice: (text: string) => void;
 };
 
-const rank = (a: AppStatus) => (doingTodos(a).length ? 0 : a.state.includes("休止") ? 3 : a.state.includes("保守") ? 2 : 1);
+// 状態は人が書くものなので、どちらの言語で書いてあっても読む
+const rank = (a: AppStatus) => (doingTodos(a).length ? 0 : /休止|paused/i.test(a.state) ? 3 : /保守|maintenance/i.test(a.state) ? 2 : 1);
+const usual = (state: string) => !state || /開発中|^active$/i.test(state);
 
 /** 全部の TODO.md の終わっていない課題と、INBOX.md のメモ */
 export default function Todos({ apps, inbox, onSelect, onInbox, onNotice }: Props) {
@@ -52,44 +55,44 @@ export default function Todos({ apps, inbox, onSelect, onInbox, onNotice }: Prop
       <section>
         <div className="heading">
           <h2>INBOX.md</h2>
-          <span>どのプロジェクトの話か決まっていないメモ</span>
-          {inbox.length > 0 && <button className="button tiny end" onClick={() => api.OpenInbox().catch((e) => onNotice(message(e)))}>ファイルを開く</button>}
+          <span>{t.inboxHint}</span>
+          {inbox.length > 0 && <button className="button tiny end" onClick={() => api.OpenInbox().catch((e) => onNotice(message(e)))}>{t.openFile}</button>}
         </div>
         {inbox.length > 0 && <ul className="inbox">{inbox.map((x, i) => <li key={i} className="wrap">{x}</li>)}</ul>}
         <form className="add" onSubmit={add}>
-          <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="思いついたことを1行で" aria-label="INBOX.md に足すメモ" />
-          <button className="button small" disabled={busy || !memo.trim()}>足す</button>
+          <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={t.inboxPlaceholder} aria-label={t.inboxLabel} />
+          <button className="button small" disabled={busy || !memo.trim()}>{t.inboxAdd}</button>
         </form>
       </section>
 
       <section>
         <div className="heading">
-          <h1>課題</h1>
-          <span role="status">{words.length ? `${total} 件のうち ${shown} 件` : `${total} 件`}</span>
+          <h1>{t.todosTitle}</h1>
+          <span role="status">{words.length ? t.of(total, shown) : t.items(total)}</span>
         </div>
         <div className="filters">
-          <input type="search" placeholder="名前・中身で絞る" aria-label="課題を名前・中身で絞る" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" placeholder={t.todosSearch} aria-label={t.todosSearchLabel} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <div className="todo-files">
           {listed.map(({ app, todo, items }) => (
             <TodoFile key={todo.file} app={app} todo={todo} items={items} all={words.length > 0} onSelect={onSelect} onOpen={() => open(app, todo)} />
           ))}
         </div>
-        {listed.length === 0 && <p className="none">{words.length ? "当てはまるものはありません。" : "ありません。"}</p>}
+        {listed.length === 0 && <p className="none">{words.length ? t.noMatches : t.none}</p>}
       </section>
 
       {free.length > 0 && (
         <section>
           <div className="heading">
-            <h2>自由な書き方の TODO.md</h2>
-            <span>課題を1つずつ拾えないので、ファイルを直接見てください</span>
+            <h2>{t.freeTitle}</h2>
+            <span>{t.freeHint}</span>
           </div>
           <ul className="list">
             {free.map(({ app, todo }) => (
               <li key={todo.file}>
                 <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
                 <Sub app={app} todo={todo} />
-                <button className="button tiny end" onClick={() => open(app, todo)}>ファイルを開く</button>
+                <button className="button tiny end" onClick={() => open(app, todo)}>{t.openFile}</button>
               </li>
             ))}
           </ul>
@@ -116,18 +119,18 @@ function TodoFile({ app, todo, items, all, onSelect, onOpen }: FileProps) {
       <div className="heading">
         <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
         <Sub app={app} todo={todo} />
-        <span>{items.length} 件{app.state && !app.state.includes("開発中") && `・${app.state}`}</span>
-        <button className="button tiny end" onClick={onOpen}>TODO.md を開く</button>
+        <span>{t.items(items.length)}{!usual(app.state) && ` · ${app.state}`}</span>
+        <button className="button tiny end" onClick={onOpen}>{t.openTodo}</button>
       </div>
       <ul className="list">
         {shown.map((i) => (
           <li key={i.number}>
-            <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? "作業中" : i.number}</span>
+            <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? t.inProgress : i.number}</span>
             <span className="wrap">{i.text}</span>
           </li>
         ))}
       </ul>
-      {shown.length < items.length && <button className="more" onClick={() => setMore(true)}>ほか {items.length - shown.length} 件</button>}
+      {shown.length < items.length && <button className="more" onClick={() => setMore(true)}>{t.more(items.length - shown.length)}</button>}
     </section>
   );
 }

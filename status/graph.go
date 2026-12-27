@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 const (
@@ -319,7 +321,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	name := g.Branch
 	if name == "" {
-		name = "(ブランチに居ない)"
+		name = lang.T("(ブランチに居ない)", "(not on a branch)")
 	}
 	nodes, where := foldItems(items, keep, refs)
 	lanes := []Lane{{Name: name, Kind: "head", Nodes: nodes, Links: []Link{}}}

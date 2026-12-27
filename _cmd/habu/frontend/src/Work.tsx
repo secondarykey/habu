@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Group, type AppStatus, type Found } from "../bindings/github.com/secondarykey/habu/status";
 import type { Failure } from "./App";
+import { t } from "./text";
 import { behind, changes, remains, shortName, unmerged, unpushed, when, worktrees } from "./view";
 
 type Props = { apps: AppStatus[]; found: Found[]; failures: Failure[]; onSelect: (name: string) => void; onRegister: (dir: string) => void };
@@ -22,7 +23,7 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
       {failed.length > 0 && (
         <section>
           <div className="heading">
-            <h2>調べられなかったもの</h2>
+            <h2>{t.failedTitle}</h2>
           </div>
           <ul className="failed">
             {failed.map((a) => (
@@ -37,8 +38,8 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
 
       <section>
         <div className="heading">
-          <h1>手が途中</h1>
-          <span>作業中の課題、未コミット、取り込んでいないブランチがあるもの</span>
+          <h1>{t.doingTitle}</h1>
+          <span>{t.doingHint}</span>
         </div>
         <ul className="rows">
           {doing.map((a) => (
@@ -55,18 +56,18 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
                   </div>
                 ))}
               </div>
-              <span className="push">{unpushed(a) > 0 && `未push ${unpushed(a)}`}</span>
+              <span className="push">{unpushed(a) > 0 && t.unpushedN(unpushed(a))}</span>
               <span className="last">{when(a.lastActivity)}</span>
             </li>
           ))}
         </ul>
-        {doing.length === 0 && <p className="none">ありません。</p>}
+        {doing.length === 0 && <p className="none">{t.none}</p>}
       </section>
 
       <section>
         <div className="heading">
-          <h2>push するだけ</h2>
-          <span>途中のものは無く、origin に無いコミットがあるもの</span>
+          <h2>{t.pushTitle}</h2>
+          <span>{t.pushHint}</span>
         </div>
         <div className="tiles">
           {push.map((a) => (
@@ -76,14 +77,14 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
             </button>
           ))}
         </div>
-        {push.length === 0 && <p className="none">ありません。</p>}
+        {push.length === 0 && <p className="none">{t.none}</p>}
       </section>
 
       {ahead.length > 0 && (
         <section>
           <div className="heading">
-            <h2>origin が進んでいる</h2>
-            <span>今のブランチに、まだ取り込んでいないコミットが origin にあるもの</span>
+            <h2>{t.aheadTitle}</h2>
+            <span>{t.aheadHint}</span>
           </div>
           <div className="tiles">
             {ahead.map((a) => (
@@ -99,8 +100,8 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
       {unfetched.length > 0 && (
         <section>
           <div className="heading">
-            <h2>origin を取得できなかったもの</h2>
-            <span>ログインが要るときは、プロジェクトの画面の「取得し直す」で聞かれます</span>
+            <h2>{t.unfetchedTitle}</h2>
+            <span>{t.unfetchedHint}</span>
           </div>
           <ul className="failed">
             {unfetched.map(({ app, error }) => (
@@ -116,8 +117,8 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
       {stale.length > 0 && (
         <section>
           <button className="fold" aria-expanded={showStale} onClick={() => setShowStale(!showStale)}>
-            <h2>{showStale ? "▾" : "▸"} 置きっぱなし {stale.length}</h2>
-            <span>30 日より長く動いていないのに、残っているものがあるもの</span>
+            <h2>{showStale ? "▾" : "▸"} {t.staleTitle} {stale.length}</h2>
+            <span>{t.staleHint}</span>
           </button>
           {showStale && (
             <div className="stale">
@@ -136,15 +137,15 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
       {found.length > 0 && (
         <section>
           <div className="heading">
-            <h2>まだ登録していないリポジトリ</h2>
-            <span>登録したものの中か、隣にあるもの</span>
+            <h2>{t.foundTitle}</h2>
+            <span>{t.foundHint}</span>
           </div>
           <ul className="list">
             {found.map((f) => (
               <li key={f.dir}>
                 <span>{f.name}</span>
                 <span className="mono sub wrap">{f.dir}</span>
-                <button className="button tiny end" onClick={() => onRegister(f.dir)}>登録</button>
+                <button className="button tiny end" onClick={() => onRegister(f.dir)}>{t.add}</button>
               </li>
             ))}
           </ul>
@@ -165,9 +166,9 @@ function Left({ app }: { app: AppStatus }) {
   const loose = worktrees(app).reduce((n, w) => n + w.looseCommits, 0);
   return (
     <span className="left">
-      {changes(app).length > 0 && <span className="dirty">未コミット {changes(app).length}</span>}
-      {unpushed(app) > 0 && <span className="push">未push {unpushed(app)}</span>}
-      {unmerged(app).length > 0 && <span className="branch">取り込み前 {unmerged(app).length}</span>}
+      {changes(app).length > 0 && <span className="dirty">{t.uncommittedN(changes(app).length)}</span>}
+      {unpushed(app) > 0 && <span className="push">{t.unpushedN(unpushed(app))}</span>}
+      {unmerged(app).length > 0 && <span className="branch">{t.unmergedN(unmerged(app).length)}</span>}
       {inTrees + loose > 0 && <span className="branch">worktree {inTrees + loose}</span>}
     </span>
   );

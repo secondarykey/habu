@@ -9,8 +9,22 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/secondarykey/habu/lang"
+	"github.com/wailsapp/wails/v3/pkg/w32"
 	"golang.org/x/sys/windows"
 )
+
+// systemDark は Windows のアプリの色がダークか。app.Env.IsDarkMode は、動き出す前は答えられない。
+func systemDark() bool { return w32.IsCurrentlyDarkMode() }
+
+// systemLanguage は Windows の表示言語(ja か en)。
+func systemLanguage() string {
+	ls, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
+	if err == nil && len(ls) > 0 && !strings.HasPrefix(ls[0], "ja") {
+		return lang.English
+	}
+	return lang.Japanese
+}
 
 // openExternal は URL かフォルダを、Windows で関連付けられたもので開く。
 func openExternal(target string) error { return shellOpen(target, "") }
@@ -41,18 +55,18 @@ func shellOpen(target, dir string) error {
 	case nil:
 		return nil
 	case windows.ERROR_NO_ASSOCIATION, windows.Errno(31): // 31: SE_ERR_NOASSOC
-		return fmt.Errorf("開くためのアプリが入っていません: %s", target)
+		return fmt.Errorf(lang.T("開くためのアプリが入っていません: %s", "No app is installed to open %s"), target)
 	}
-	return fmt.Errorf("開けませんでした: %s: %w", target, err)
+	return fmt.Errorf(lang.T("開けませんでした: %s: %w", "Could not open %s: %w"), target, err)
 }
 
-// terminal はアプリのフォルダで開くターミナルの、名前と開き方。
+// terminal はアプリのフォルダで開くターミナルの、名前(決まった名前が無ければ空)と開き方。
 // Git Bash(Git for Windows に入っている)があればそれ、無ければ Windows のターミナル、それも無ければコマンドプロンプト。
 func terminal() (name string, open func(dir string) error) {
 	if bash := gitBash(); bash != "" {
 		return "Git Bash", func(dir string) error { return start(exec.Command(bash, "--cd="+dir), dir) }
 	}
-	return "ターミナル", func(dir string) error {
+	return "", func(dir string) error {
 		if wt, err := exec.LookPath("wt.exe"); err == nil {
 			return start(exec.Command(wt, "-d", "."), dir) // パスの ; を区切りと読まれないように、今のフォルダで渡す
 		}
@@ -80,7 +94,7 @@ func gitBash() string {
 func start(cmd *exec.Cmd, dir string) error {
 	cmd.Dir = dir
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("開けませんでした: %w", err)
+		return fmt.Errorf(lang.T("開けませんでした: %w", "Could not open: %w"), err)
 	}
 	go cmd.Wait()
 	return nil

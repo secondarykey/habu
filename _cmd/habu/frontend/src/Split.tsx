@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { t } from "./text";
 
 const WIDTH = "habu.side"; // 一覧の幅を覚えておく
 const FIRST = 224;
@@ -39,7 +40,7 @@ export default function Split() {
       className="split"
       role="separator"
       aria-orientation="vertical"
-      aria-label="一覧の幅"
+      aria-label={t.treeWidth}
       aria-valuenow={width}
       aria-valuemin={MIN}
       aria-valuemax={MAX}

@@ -15,8 +15,8 @@ const logKeepDays = 10
 //   - wails3 dev: habu-dev_<日付>.log とターミナルに、Info 以上
 //   - wails3 build の exe: habu_<日付>.log に、Notice 以上
 //
-// ログが書けなくてもアプリは止めない。書けない理由は notice で返し、画面で知らせる。
-func startLog(data string) (c io.Closer, notice string) {
+// ログが書けなくてもアプリは止めない。書けない理由は返して、画面で知らせる。
+func startLog(data string) (io.Closer, error) {
 	opts := log.Options{Prefix: "habu", KeepDays: logKeepDays, Root: log.LevelNotice}
 	if isDev {
 		opts.Prefix, opts.Root, opts.Console = "habu-dev", log.LevelInfo, true
@@ -37,7 +37,6 @@ func startLog(data string) (c io.Closer, notice string) {
 	}
 	if err != nil {
 		log.Warn("ログを残す準備ができません", "err", err)
-		return c, "ログを残す準備ができません: " + err.Error()
 	}
-	return c, ""
+	return c, err
 }

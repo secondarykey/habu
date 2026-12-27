@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/secondarykey/habu/lang"
 	"github.com/secondarykey/habu/log"
 )
 
@@ -232,7 +233,7 @@ var hashRe = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 func checkHash(h string) error {
 	if !hashRe.MatchString(h) {
-		return fmt.Errorf("コミットの書き方が違います: %q", h)
+		return fmt.Errorf(lang.T("コミットの書き方が違います: %q", "Not a commit hash: %q"), h)
 	}
 	return nil
 }
@@ -248,7 +249,7 @@ func ShowCommit(dir, hash string) (*CommitDetail, error) {
 	}
 	f := strings.SplitN(s, "\x00", 5)
 	if len(f) != 5 {
-		return nil, fmt.Errorf("コミットを読めません: %s", hash)
+		return nil, fmt.Errorf(lang.T("コミットを読めません: %s", "Could not read commit %s"), hash)
 	}
 	c := &CommitDetail{Commit: parseCommit(strings.Join(f[:3], "\x00")), Author: f[3], Body: strings.TrimSpace(strings.ReplaceAll(f[4], "\r\n", "\n"))}
 	from, err := parentOf(dir, hash)
@@ -275,13 +276,13 @@ const (
 // FileDiff は1つのファイルの差を返す。source は FromWork・FromPush・コミットのハッシュ。
 func FileDiff(dir, source string, f File) (*Diff, error) {
 	if !filepath.IsLocal(filepath.FromSlash(f.Path)) || f.Old != "" && !filepath.IsLocal(filepath.FromSlash(f.Old)) {
-		return nil, fmt.Errorf("パスの書き方が違います: %s", f.Path)
+		return nil, fmt.Errorf(lang.T("パスの書き方が違います: %s", "Not a valid path: %s"), f.Path)
 	}
 	switch {
 	case strings.HasSuffix(f.Path, "/"):
-		return &Diff{Lines: []string{}, Note: "新しいフォルダです。中のファイルは「フォルダ」から見てください。"}, nil
+		return &Diff{Lines: []string{}, Note: lang.T("新しいフォルダです。中のファイルは「フォルダ」から見てください。", "This is a new folder. Use the Folder button to see its files.")}, nil
 	case generatedRe.MatchString(f.Path):
-		return &Diff{Lines: []string{}, Note: "自動で書き換わるファイルなので、行数だけ出します。"}, nil
+		return &Diff{Lines: []string{}, Note: lang.T("自動で書き換わるファイルなので、行数だけ出します。", "This file is generated, so only its line counts are shown.")}, nil
 	}
 	if source == FromWork && f.Status == "??" {
 		return newFileDiff(filepath.Join(dir, filepath.FromSlash(f.Path)))
@@ -323,9 +324,9 @@ func parseDiff(s string) *Diff {
 	i := 0
 	if !strings.HasPrefix(s, "@@") {
 		if i = strings.Index(s, "\n@@"); i < 0 {
-			note := "中身は変わっていません(名前か、実行してよいかどうかだけの変更)。"
+			note := lang.T("中身は変わっていません(名前か、実行してよいかどうかだけの変更)。", "The contents are unchanged (only the name or the executable bit changed).")
 			if strings.Contains(s, "\nBinary files ") {
-				note = "文字のファイルではないので、中身は出しません。"
+				note = lang.T("文字のファイルではないので、中身は出しません。", "This is not a text file, so its contents are not shown.")
 			}
 			return &Diff{Lines: []string{}, Note: note}
 		}
@@ -357,20 +358,20 @@ func newFileDiff(file string) (*Diff, error) {
 		return nil, err
 	}
 	if !fi.Mode().IsRegular() {
-		return &Diff{Lines: []string{}, Note: "ふつうのファイルではないので、中身は出しません。"}, nil
+		return &Diff{Lines: []string{}, Note: lang.T("ふつうのファイルではないので、中身は出しません。", "This is not a regular file, so its contents are not shown.")}, nil
 	}
 	if fi.Size() > limit {
-		return &Diff{Lines: []string{}, Note: "大きいファイルなので、中身は出しません。"}, nil
+		return &Diff{Lines: []string{}, Note: lang.T("大きいファイルなので、中身は出しません。", "This file is too large to show.")}, nil
 	}
 	b, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return &Diff{Lines: []string{}, Note: "空のファイルです。"}, nil
+		return &Diff{Lines: []string{}, Note: lang.T("空のファイルです。", "This file is empty.")}, nil
 	}
 	if strings.IndexByte(string(b[:min(len(b), 8000)]), 0) >= 0 {
-		return &Diff{Lines: []string{}, Note: "文字のファイルではないので、中身は出しません。"}, nil
+		return &Diff{Lines: []string{}, Note: lang.T("文字のファイルではないので、中身は出しません。", "This is not a text file, so its contents are not shown.")}, nil
 	}
 	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 	for i := range lines {
@@ -428,11 +429,11 @@ func fetch(dir string, env ...string) (err error) {
 	err = cmd.Wait()
 	switch {
 	case ctx.Err() != nil:
-		return errors.New("origin からの返事が無いので、取得をやめました")
+		return errors.New(lang.T("origin からの返事が無いので、取得をやめました", "Fetch canceled: origin did not respond"))
 	case err != nil && strings.TrimSpace(msg.String()) != "":
-		return fmt.Errorf("取得できませんでした: %s", hideSecret(strings.TrimSpace(msg.String())))
+		return fmt.Errorf(lang.T("取得できませんでした: %s", "Fetch failed: %s"), hideSecret(strings.TrimSpace(msg.String())))
 	case err != nil:
-		return fmt.Errorf("取得できませんでした: %w", err)
+		return fmt.Errorf(lang.T("取得できませんでした: %w", "Fetch failed: %w"), err)
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { Diff, File } from "../bindings/github.com/secondarykey/habu/status";
+import { t } from "./text";
 import { changeLabel, message } from "./view";
 
 const FIRST = 30; // はじめに出すファイルの数
@@ -37,7 +38,7 @@ export default function Files({ app, source, files, version }: Props) {
         })}
       </ul>
       {files.length > shown.length && (
-        <button className="more" onClick={() => setAll(true)}>ほか {files.length - shown.length} ファイルも出す</button>
+        <button className="more" onClick={() => setAll(true)}>{t.moreFiles(files.length - shown.length)}</button>
       )}
     </>
   );
@@ -72,7 +73,7 @@ function Body({ app, source, file, version }: { app: string; source: string; fil
         </div>
       ))}
       {diff.note && <p>{diff.note}</p>}
-      {diff.cut && <p>長いので、ここまでにしています。続きは VS Code で見てください。</p>}
+      {diff.cut && <p>{t.cut}</p>}
     </div>
   );
 }

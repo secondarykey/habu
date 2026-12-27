@@ -8,5 +8,6 @@ export {
 
 export type {
     Edited,
+    Settings,
     State
 } from "./models.js";

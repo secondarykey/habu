@@ -15,6 +15,7 @@ import (
 	"github.com/secondarykey/habu/api"
 	"github.com/secondarykey/habu/log"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
@@ -49,12 +50,22 @@ func main() { os.Exit(run()) }
 func run() int {
 	data := flag.String("data", "", "登録したもの(projects.json)と INBOX.md を置くフォルダ")
 	flag.Parse()
-	logs, notice := startLog(*data)
+	logs, logErr := startLog(*data)
 	defer logs.Close()
 	log.Notice("起動", "version", displayVersion(), "commit", buildCommit)
 
 	terminalName, openTerminal := terminal()
-	svc, err := api.New(api.Options{Data: *data, Version: displayVersion(), Open: openExternal, Terminal: openTerminal, TerminalName: terminalName, Notice: notice})
+	paint := func() {} // ウィンドウの地の色を、今のテーマに合わせる
+	svc, err := api.New(api.Options{
+		Data:         *data,
+		Version:      displayVersion(),
+		Open:         openExternal,
+		Terminal:     openTerminal,
+		TerminalName: terminalName,
+		LogErr:       logErr,
+		Language:     systemLanguage(),
+		OnSettings:   func(api.Settings) { paint() },
+	})
 	if err != nil {
 		log.Error("起動できません", "err", err)
 		return 1
@@ -80,6 +91,13 @@ func run() int {
 			},
 		},
 	})
+	background := func() application.RGBA {
+		theme := svc.Settings().Theme
+		if theme == "dark" || theme == api.System && systemDark() {
+			return application.NewRGB(27, 38, 54) // style.css の --bg と同じ
+		}
+		return application.NewRGB(246, 248, 251)
+	}
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "habu " + displayVersion(),
 		Width:            1360,
@@ -87,9 +105,11 @@ func run() int {
 		MinWidth:         900,
 		MinHeight:        560,
 		Frameless:        true,
-		BackgroundColour: application.NewRGB(27, 38, 54),
+		BackgroundColour: background(), // 画面が出るまでと、大きさを変えているあいだに見える
 		URL:              "/",
 	})
+	paint = func() { window.SetBackgroundColour(background()) }
+	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { paint() })
 	if err := app.Run(); err != nil {
 		log.Error("異常終了", "err", err)
 		return 1

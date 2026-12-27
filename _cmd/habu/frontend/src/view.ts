@@ -1,6 +1,7 @@
 // status.Report を画面に出す形に直す。分け方(group)は Go 側で決まっていて、ここでは決めない。
 import { Dialogs } from "@wailsio/runtime";
 import type { AppStatus, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
+import { t } from "./text";
 
 export type Tone = "plain" | "dirty" | "branch" | "danger";
 export type Remain = { kind: string; tone: Tone; text: string };
@@ -23,7 +24,7 @@ export const versions = (a: AppStatus) => a.setup?.versions ?? [];
 /** .github にあるもの */
 export const workflows = (a: AppStatus) => {
   const s = a.setup;
-  return [...(s?.workflows ?? []), s?.variables && "variables", s?.others && `ほか ${s.others}`].filter(Boolean).join("、");
+  return t.list([...(s?.workflows ?? []), s?.variables && "variables", s?.others && t.others(s.others)].filter((x) => !!x).map(String));
 };
 
 export const AGENTS_WARN = 24 * 1024; // ルートの AGENTS.md がこれを超えたら縮めたい
@@ -41,22 +42,21 @@ export function remains(a: AppStatus): Remain[] {
   const todos = doingTodos(a);
   // 1件だけの「ほか 1 件」にするくらいなら、そのまま出す
   const shown = todos.length > MAX_TODOS + 1 ? MAX_TODOS : todos.length;
-  for (const t of todos.slice(0, shown)) out.push({ kind: "作業中", tone: "plain", text: t.text });
-  if (todos.length > shown) out.push({ kind: "作業中", tone: "plain", text: `ほか ${todos.length - shown} 件` });
+  for (const todo of todos.slice(0, shown)) out.push({ kind: t.inProgress, tone: "plain", text: todo.text });
+  if (todos.length > shown) out.push({ kind: t.inProgress, tone: "plain", text: t.more(todos.length - shown) });
 
   const files = changes(a);
   if (files.length) {
-    const names = files.slice(0, MAX_FILES).map((c) => c.path + (c.status === "??" ? "(新しい)" : ""));
-    const rest = files.length - names.length;
-    out.push({ kind: "未コミット", tone: "dirty", text: names.join("、") + (rest ? ` ほか ${rest} 件` : "") });
+    const names = files.slice(0, MAX_FILES).map((c) => (c.status === "??" ? t.newFile(c.path) : c.path));
+    out.push({ kind: t.uncommitted, tone: "dirty", text: t.files(names, files.length - names.length) });
   }
   for (const b of unmerged(a)) {
-    out.push({ kind: "取り込み前", tone: "branch", text: `${b.name} に ${b.commits} コミット` });
+    out.push({ kind: t.unmerged, tone: "branch", text: t.unmergedIn(b.name, b.commits) });
   }
   for (const w of worktrees(a)) {
     const name = baseName(w.path);
-    if (w.looseCommits) out.push({ kind: "worktree", tone: "danger", text: `${name} に、どのブランチにも無い ${w.looseCommits} コミット(消すと失われる)` });
-    if (w.changes) out.push({ kind: "worktree", tone: "dirty", text: `${name} に未コミット ${w.changes} 件` });
+    if (w.looseCommits) out.push({ kind: "worktree", tone: "danger", text: t.looseIn(name, w.looseCommits) });
+    if (w.changes) out.push({ kind: "worktree", tone: "dirty", text: t.changesIn(name, w.changes) });
   }
   return out;
 }
@@ -70,25 +70,23 @@ export function when(iso: string | null | undefined, now = new Date()): string {
   const d = new Date(iso);
   const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const days = Math.round((day(now) - day(d)) / 86400000);
-  if (days === 0) return `今日 ${time}`;
-  if (days === 1) return `昨日 ${time}`;
-  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}/${pad(d.getDate())}`;
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}`;
+  if (days === 0) return t.today(time);
+  if (days === 1) return t.yesterday(time);
+  if (d.getFullYear() === now.getFullYear()) return t.day(d);
+  return t.month(d);
 }
 
 /** 12/26 10:55 */
 export function stamp(iso: string): string {
   const d = new Date(iso);
-  return `${d.getMonth() + 1}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${t.day(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-
-const STATUS: Record<string, string> = { "??": "新しい", A: "追加", M: "変更", D: "削除", R: "名前", C: "写し", U: "衝突", T: "種類" };
 
 /** git status --porcelain の2文字を言葉にする */
 export function changeLabel(status: string): string {
-  if (status === "??") return STATUS["??"];
-  if (status.includes("U") || status === "AA" || status === "DD") return STATUS.U;
-  return STATUS[status.trim()[0]] ?? status;
+  if (status === "??") return t.change["??"];
+  if (status.includes("U") || status === "AA" || status === "DD") return t.change.U;
+  return t.change[status.trim()[0]] ?? status;
 }
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 // 登録したプロジェクト(projects.json)を読み書きする。ほかの所では、このファイルに触らない。
@@ -47,10 +49,10 @@ func ReadProjects(data string) ([]Project, error) {
 	}
 	var f projectsFile
 	if err := json.Unmarshal([]byte(strings.TrimPrefix(string(b), "\ufeff")), &f); err != nil {
-		return nil, fmt.Errorf("%s を読めません: %w", file, err)
+		return nil, fmt.Errorf(lang.T("%s を読めません: %w", "Could not read %s: %w"), file, err)
 	}
 	if f.Version != projectsVersion {
-		return nil, fmt.Errorf("%s は、この habu では読めない版です(%d)", file, f.Version)
+		return nil, fmt.Errorf(lang.T("%s は、この habu では読めない版です(%d)", "%s uses a version this habu cannot read (%d)"), file, f.Version)
 	}
 	var errs []error
 	for i := range f.Projects {
@@ -59,7 +61,7 @@ func ReadProjects(data string) ([]Project, error) {
 			err = clash(p, f.Projects[:i])
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s の %d 番目: %w", file, i+1, err))
+			errs = append(errs, fmt.Errorf(lang.T("%s の %d 番目: %w", "%s, item %d: %w"), file, i+1, err))
 			continue
 		}
 		f.Projects[i] = p
@@ -77,13 +79,13 @@ func (p Project) clean() (Project, error) {
 	}
 	switch {
 	case p.Cat == "":
-		return p, errors.New("グループを書いてください")
+		return p, errors.New(lang.T("グループを書いてください", "Enter a group"))
 	case p.Name == "":
-		return p, errors.New("名前を書いてください")
+		return p, errors.New(lang.T("名前を書いてください", "Enter a name"))
 	case strings.ContainsAny(p.Cat+p.Name, "/\r\n"):
-		return p, errors.New("グループと名前に / と改行は使えません")
+		return p, errors.New(lang.T("グループと名前に / と改行は使えません", "Groups and names cannot contain / or line breaks"))
 	case !filepath.IsAbs(p.Dir):
-		return p, fmt.Errorf("パスはドライブから書いてください: %s", p.Dir)
+		return p, fmt.Errorf(lang.T("パスはドライブから書いてください: %s", "Use an absolute path: %s"), p.Dir)
 	}
 	p.Dir = filepath.Clean(p.Dir)
 	return p, nil
@@ -94,9 +96,9 @@ func clash(p Project, ps []Project) error {
 	for _, q := range ps {
 		switch {
 		case dirKey(p.Dir) == dirKey(q.Dir):
-			return fmt.Errorf("もう「%s」として登録してあります: %s", q.ID(), p.Dir)
+			return fmt.Errorf(lang.T("もう「%s」として登録してあります: %s", "Already added as “%s”: %s"), q.ID(), p.Dir)
 		case strings.EqualFold(p.ID(), q.ID()):
-			return fmt.Errorf("「%s」はもうあります: %s", q.ID(), q.Dir)
+			return fmt.Errorf(lang.T("「%s」はもうあります: %s", "“%s” already exists: %s"), q.ID(), q.Dir)
 		}
 	}
 	return nil
@@ -167,10 +169,12 @@ func find(ps []Project, id, dir string) int {
 }
 
 func notFound(id string) error {
-	return fmt.Errorf("「%s」は登録されていません。ほかで書き換えられたようなので、調べ直してください", id)
+	return fmt.Errorf(lang.T("「%s」は登録されていません。ほかで書き換えられたようなので、調べ直してください", "“%s” is not in the list. It may have been changed elsewhere, so refresh and try again"), id)
 }
 
-func noFolder(dir string) error { return fmt.Errorf("フォルダが見つかりません: %s", dir) }
+func noFolder(dir string) error {
+	return fmt.Errorf(lang.T("フォルダが見つかりません: %s", "Folder not found: %s"), dir)
+}
 
 // insert は p を at 番目に入れ、入れた形も返す。
 func insert(ps []Project, p Project, at int) ([]Project, Project, error) {
@@ -245,9 +249,9 @@ func seed(p *Project) {
 		if last == "" {
 			last = lastModified(p.Dir, func(string) bool { return false })
 		}
-		p.State = "休止"
+		p.State = lang.T("休止", "Paused")
 		if t, err := time.Parse("2006-01-02", last); err == nil && time.Since(t) < activeDays*24*time.Hour {
-			p.State = "開発中"
+			p.State = lang.T("開発中", "Active")
 		}
 	}
 	if p.Summary == "" && p.Dir != "" {

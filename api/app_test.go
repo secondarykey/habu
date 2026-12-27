@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/secondarykey/habu/lang"
 	"github.com/secondarykey/habu/status"
 )
 
@@ -252,4 +253,42 @@ func TestOpenTodo(t *testing.T) {
 	if err := a.OpenTodo("Tools/foo", filepath.Join(filepath.Dir(file), "run.exe")); err == nil || opened != "" {
 		t.Error("TODO.md ではないものを開いた")
 	}
+}
+
+// 設定が残り、言語が変わると Go で作る文も変わること。読めない設定や知らない値は既定にすること
+func TestSettings(t *testing.T) {
+	t.Cleanup(func() { lang.Set(lang.Japanese) })
+	data, cache := newData(t), t.TempDir()
+	open := func(system string) *App {
+		t.Helper()
+		a, err := New(Options{Data: data, Cache: cache, Language: system, Terminal: func(string) error { return nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	want := func(a *App, s Settings, language, terminal string) {
+		t.Helper()
+		if st := a.State(); st.Settings != s || st.Language != language || st.Terminal != terminal {
+			t.Fatalf("%+v", st)
+		}
+	}
+	a := open("en")
+	want(a, Settings{System, System}, "en", "Terminal")
+	if err := a.Open("no", OpenFolder); err == nil || err.Error() != "Project not found: no" {
+		t.Fatal(err)
+	}
+
+	if st, err := a.SaveSettings(Settings{"ja", "light"}); err != nil || st.Language != "ja" || st.Terminal != "ターミナル" {
+		t.Fatalf("%+v, %v", st, err)
+	}
+	want(open("en"), Settings{"ja", "light"}, "ja", "ターミナル")
+
+	if _, err := a.SaveSettings(Settings{"fr", ""}); err != nil {
+		t.Fatal(err)
+	}
+	want(open("ja"), Settings{System, System}, "ja", "ターミナル")
+
+	write(t, filepath.Join(data, SettingsFile), "{")
+	want(open("en"), Settings{System, System}, "en", "Terminal")
 }

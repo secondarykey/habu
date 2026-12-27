@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 // 「仕組み」: アプリが自分の版をどこで持っているか・どうビルドするか・.github に何があるか。使っている技術もここで調べる。
@@ -49,6 +51,7 @@ func detectSetup(dir string, hasGit bool, nested func(string) bool) *SetupInfo {
 	s := &SetupInfo{}
 	var others []VerSrc // version ファイルが無いときに使う置き場
 	bl := 0             // bl_info を持つ .py の数
+	inBlInfo := lang.T(" の bl_info", " (bl_info)")
 	seenBuild := map[string]bool{}
 	addBuild := func(x string) {
 		if !seenBuild[x] {
@@ -123,7 +126,7 @@ func detectSetup(dir string, hasGit bool, nested func(string) bool) *SetupInfo {
 				bl++
 				if bl == 1 {
 					m := blInfoRe.FindStringSubmatch(t)
-					others = append(others, VerSrc{rel + " の bl_info", m[1] + "." + m[2] + "." + m[3]})
+					others = append(others, VerSrc{rel + inBlInfo, m[1] + "." + m[2] + "." + m[3]})
 				}
 			}
 		case name == "Taskfile.yml" || name == "Taskfile.yaml":
@@ -161,8 +164,8 @@ func detectSetup(dir string, hasGit bool, nested func(string) bool) *SetupInfo {
 		if bl > 1 {
 			// アドオンの置き場など。1つ目だけ見せて数を添える
 			for i := range s.Versions {
-				if strings.HasSuffix(s.Versions[i].Path, " の bl_info") {
-					s.Versions[i] = VerSrc{fmt.Sprintf("bl_info(%d 個)", bl), "各自"}
+				if strings.HasSuffix(s.Versions[i].Path, inBlInfo) {
+					s.Versions[i] = VerSrc{fmt.Sprintf(lang.T("bl_info(%d 個)", "bl_info (%d files)"), bl), lang.T("各自", "varies")}
 				}
 			}
 		}
@@ -198,6 +201,7 @@ func detectSetup(dir string, hasGit bool, nested func(string) bool) *SetupInfo {
 
 func detectTech(dir string, nested func(string) bool) []string {
 	has := map[string]bool{}
+	chrome, skill := lang.T("Chrome拡張", "Chrome extension"), lang.T("スキル", "Skill")
 	base := strings.Count(dir, string(filepath.Separator))
 	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -240,13 +244,13 @@ func detectTech(dir string, nested func(string) bool) []string {
 		case name == "SKILL.md":
 			// スキルの置き場そのもの(<スキル>/SKILL.md)だけ。アプリの中の _docs/skills などは数えない
 			if strings.Count(p, string(filepath.Separator))-base <= 2 {
-				has["スキル"] = true
+				has[skill] = true
 			}
 		case name == "blender_manifest.toml":
 			has["Blender"] = true
 		case name == "manifest.json":
 			if b, err := os.ReadFile(p); err == nil && strings.Contains(string(b), `"manifest_version"`) {
-				has["Chrome拡張"] = true
+				has[chrome] = true
 			}
 		case strings.HasSuffix(name, ".csproj"):
 			has["C#"] = true
@@ -256,7 +260,7 @@ func detectTech(dir string, nested func(string) bool) []string {
 	if has["React"] || has["Vue"] {
 		delete(has, "JS")
 	}
-	order := []string{"Go", "Wails3", "Wails2", "React", "Vue", "JS", "Python", "Rust", "C#", "GAE", "Blender", "Chrome拡張", "スキル"}
+	order := []string{"Go", "Wails3", "Wails2", "React", "Vue", "JS", "Python", "Rust", "C#", "GAE", "Blender", chrome, skill}
 	var out []string
 	for _, k := range order {
 		if has[k] {

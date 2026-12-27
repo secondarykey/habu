@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Group, type AppStatus } from "../bindings/github.com/secondarykey/habu/status";
 import Filter, { active, matches, NONE, type Conditions } from "./Filter";
+import { t } from "./text";
 import { changes, shortName, unmerged, unpushed, worktrees } from "./view";
 
 type Props = {
@@ -54,7 +55,7 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
   };
 
   return (
-    <nav aria-label="プロジェクト" onKeyDown={move}>
+    <nav aria-label={t.projects} onKeyDown={move}>
       <Filter apps={apps} value={filter} onChange={change} />
       <div className="groups">
         {[...groups].map(([g, list]) => {
@@ -86,9 +87,9 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
             </section>
           );
         })}
-        {narrow && groups.size === 0 && <p>見つかりません</p>}
+        {narrow && groups.size === 0 && <p>{t.notFound}</p>}
       </div>
-      <button className="register-link" onClick={onRegister}>プロジェクトの登録</button>
+      <button className="register-link" onClick={onRegister}>{t.register}</button>
     </nav>
   );
 }
@@ -100,10 +101,10 @@ const show = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" }
 function Marks({ apps }: { apps: AppStatus[] }) {
   const some = (f: (a: AppStatus) => boolean) => apps.some(f);
   const marks = [
-    some((a) => a.group === Group.Error) && ["failed", "調べられなかった"],
-    some((a) => changes(a).length > 0) && ["dirty", "未コミット"],
-    some((a) => unmerged(a).length > 0 || worktrees(a).some((w) => w.looseCommits > 0)) && ["branch", "取り込んでいないコミット"],
-    some((a) => unpushed(a) > 0) && ["push", "origin に無いコミット"],
+    some((a) => a.group === Group.Error) && ["failed", t.markFailed],
+    some((a) => changes(a).length > 0) && ["dirty", t.uncommitted],
+    some((a) => unmerged(a).length > 0 || worktrees(a).some((w) => w.looseCommits > 0)) && ["branch", t.markUnmerged],
+    some((a) => unpushed(a) > 0) && ["push", t.markUnpushed],
   ].filter((m) => m !== false);
   return (
     <span className="marks">

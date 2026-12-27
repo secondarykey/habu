@@ -1,7 +1,6 @@
 package log
 
 import (
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -34,8 +33,6 @@ func Init(opts Options) (io.Closer, error) {
 			w.SetErrorHandler(func(err error) { Warn("古いログを片付けられませんでした", "err", err) })
 			sinks = append(sinks, wlog.NewSimpleHandler(w, opts.Root))
 			closer = w
-		} else {
-			err = fmt.Errorf("ログのフォルダ %s を作れないので、ログはファイルに残りません: %w", opts.Dir, err)
 		}
 	}
 	if opts.Console || len(sinks) == 0 {

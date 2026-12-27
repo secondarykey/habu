@@ -4,6 +4,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/secondarykey/habu/lang"
 	"github.com/secondarykey/habu/log"
 	"github.com/secondarykey/habu/status"
 )
@@ -24,8 +26,10 @@ type Options struct {
 	Version      string                 // 画面に出す版
 	Open         func(string) error     // URL かフォルダを、OS で関連付けられたもので開く
 	Terminal     func(dir string) error // フォルダでターミナルを開く。無ければ画面にボタンを出さない
-	TerminalName string                 // ターミナルの名前(Git Bash など)
-	Notice       string                 // 開いたときに画面で知らせること(ログを書けないなど)。無ければ空
+	TerminalName string                 // ターミナルの名前(Git Bash など)。空なら「ターミナル」
+	LogErr       error                  // ログを残す準備ができなかった理由。画面で知らせる
+	Language     string                 // OS の言語(ja / en)。設定が「システム既定」のときに使う。空なら ja
+	OnSettings   func(Settings)         // 設定が変わったときに呼ぶ
 	Cache        string                 // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
 }
 
@@ -33,12 +37,13 @@ type Options struct {
 type App struct {
 	opt Options
 
-	mu     sync.Mutex
-	report *status.Report
-	edits  int // 登録か INBOX.md を書き換えた回数
+	mu       sync.Mutex
+	report   *status.Report
+	edits    int // 登録か INBOX.md を書き換えた回数
+	settings Settings
 
 	scan sync.Mutex // 同時に2つ調べない
-	edit sync.Mutex // 登録を同時に2つ書き換えない
+	edit sync.Mutex // 登録や設定を同時に2つ書き換えない
 }
 
 // State は画面を開いたときに要るもの。
@@ -46,6 +51,8 @@ type State struct {
 	Version  string         `json:"version"`
 	Terminal string         `json:"terminal"` // ターミナルを開くボタンの名前。開けなければ空
 	Notice   string         `json:"notice"`   // 知らせること。無ければ空
+	Settings Settings       `json:"settings"`
+	Language string         `json:"language"` // 画面に出す言語(ja / en)。設定が「システム既定」なら OS の言語
 	Report   *status.Report `json:"report"`   // 前に調べた結果。無ければ null
 }
 
@@ -73,6 +80,7 @@ func New(opt Options) (_ *App, err error) {
 		opt.Cache = filepath.Join(d, "habu")
 	}
 	a := &App{opt: opt}
+	a.loadSettings()
 	var c cached
 	if err := readJSON(a.cacheFile(), &c); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -90,7 +98,14 @@ func (a *App) cacheFile() string { return filepath.Join(a.opt.Cache, "report.jso
 func (a *App) State() State {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return State{Version: a.opt.Version, Terminal: a.opt.TerminalName, Notice: a.opt.Notice, Report: a.report}
+	s := State{Version: a.opt.Version, Settings: a.settings, Language: a.language(a.settings), Report: a.report}
+	if a.opt.Terminal != nil {
+		s.Terminal = cmp.Or(a.opt.TerminalName, lang.T("ターミナル", "Terminal"))
+	}
+	if a.opt.LogErr != nil {
+		s.Notice = lang.T("ログを残せません: ", "Logs can't be saved: ") + a.opt.LogErr.Error()
+	}
+	return s
 }
 
 // Refresh は全アプリを調べ直す。
@@ -257,7 +272,7 @@ func (a *App) OpenTodo(app, file string) error {
 			return a.opt.Open(file)
 		}
 	}
-	return fmt.Errorf("%s の TODO.md ではありません: %s", app, file)
+	return fmt.Errorf(lang.T("%s の TODO.md ではありません: %s", "Not a TODO.md of %s: %s"), app, file)
 }
 
 // OpenData はデータのフォルダを開く。projects.json が読めなくなったときに、控えから戻せるように。
@@ -285,7 +300,7 @@ func (a *App) find(app string) (*status.AppStatus, error) {
 			}
 		}
 	}
-	return nil, fmt.Errorf("アプリが見つかりません: %s", app)
+	return nil, fmt.Errorf(lang.T("アプリが見つかりません: %s", "Project not found: %s"), app)
 }
 
 // Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。Git の状態も調べ直し、一覧のほうにも入れる。
@@ -382,11 +397,11 @@ func target(s *status.AppStatus, where string) (string, error) {
 		return s.Dir, nil
 	case OpenGitHub:
 		if s.Git == nil || s.Git.GitHub == "" {
-			return "", fmt.Errorf("%s は GitHub にありません", s.Name)
+			return "", fmt.Errorf(lang.T("%s は GitHub にありません", "%s is not on GitHub"), s.Name)
 		}
 		return "https://github.com/" + s.Git.GitHub, nil
 	}
-	return "", fmt.Errorf("知らない開き方です: %s", where)
+	return "", fmt.Errorf(lang.T("知らない開き方です: %s", "Unknown way to open: %s"), where)
 }
 
 func readJSON(file string, v any) error {

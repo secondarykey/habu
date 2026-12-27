@@ -125,6 +125,20 @@ export function RemoveProject(app: string): $CancellablePromise<status$0.Report 
 }
 
 /**
+ * SaveSettings は設定を残して、今から使う。言語が変わると State のほかの文も変わるので、State を返す。
+ */
+export function SaveSettings(s: $models.Settings): $CancellablePromise<$models.State | null> {
+    return $Call.ByID(541869382, s);
+}
+
+/**
+ * Settings は今の設定を返す。
+ */
+export function Settings(): $CancellablePromise<$models.Settings> {
+    return $Call.ByID(2752769963);
+}
+
+/**
  * State は今分かっていることを、調べ直さずに返す。
  */
 export function State(): $CancellablePromise<$models.State> {

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Graph as Data, Lane, Node } from "../bindings/github.com/secondarykey/habu/status";
+import { t } from "./text";
 
 // 横に古い → 新しい。今のブランチの上に origin/main、下にほかの線を置き、分かれた点と取り込んだ点を今のブランチの線とつなぐ。
 const LANE = 58; // 線と線の間
@@ -114,7 +115,7 @@ export default function Graph({ data, picked, remote, onPick }: Props) {
               <div key={i}>
                 {!!node.refs?.length && <span className="ref" style={{ left: x, top: y - 28 }}>{node.refs.join(" ")}</span>}
                 {node.fold ? (
-                  <span className={"node fold " + tone} style={{ left: x - w / 2, top: y - h / 2, width: w, height: h }} title={`${node.commits} コミットをまとめています`}>
+                  <span className={"node fold " + tone} style={{ left: x - w / 2, top: y - h / 2, width: w, height: h }} title={t.folded(node.commits)}>
                     +{node.commits}
                   </span>
                 ) : (
@@ -133,11 +134,11 @@ export default function Graph({ data, picked, remote, onPick }: Props) {
         </div>
       </div>
       <div className="legend">
-        <span>点を押すと、そのコミットの中身を出します</span>
-        {data.more > 0 && <span>ほかに {data.more} 本のブランチ</span>}
+        <span>{t.graphHint}</span>
+        {data.more > 0 && <span>{t.moreBranches(data.more)}</span>}
         {remote && (
           <span className="end">
-            <i className="node shared" />origin にある <i className="node push" />この PC だけ
+            <i className="node shared" />{t.onOrigin} <i className="node push" />{t.onlyHere}
           </span>
         )}
       </div>
@@ -146,4 +147,4 @@ export default function Graph({ data, picked, remote, onPick }: Props) {
 }
 
 const describe = (n: Node) =>
-  `${n.commit?.hash} ${n.commit?.subject}` + (n.commits > 1 ? `(取り込んだものを含めて ${n.commits} コミット)` : "");
+  `${n.commit?.hash} ${n.commit?.subject}` + (n.commits > 1 ? t.withMerged(n.commits) : "");

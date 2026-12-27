@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 // TODO.md と INBOX.md を読む。
@@ -118,7 +120,7 @@ func Inbox(path string) []string {
 func AddInbox(data, text string) error {
 	text = strings.Join(strings.Fields(text), " ")
 	if text == "" {
-		return errors.New("メモを書いてください")
+		return errors.New(lang.T("メモを書いてください", "Enter a note"))
 	}
 	file := filepath.Join(data, InboxFile)
 	b, err := os.ReadFile(file)

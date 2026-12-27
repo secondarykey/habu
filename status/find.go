@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 // Found は、まだ登録していないリポジトリ。
@@ -108,10 +110,10 @@ type FolderItem struct {
 // 直下にリポジトリが並ぶ置き場なら中のリポジトリを、そうでなければ dir 自身を、初めから選んでおく。
 func InspectFolder(data, dir string) (*Folder, error) {
 	if !filepath.IsAbs(dir) {
-		return nil, fmt.Errorf("パスはドライブから書いてください: %s", dir)
+		return nil, fmt.Errorf(lang.T("パスはドライブから書いてください: %s", "Use an absolute path: %s"), dir)
 	}
 	if dir = filepath.Clean(dir); !isDir(dir) {
-		return nil, fmt.Errorf("フォルダが見つかりません: %s", dir)
+		return nil, fmt.Errorf(lang.T("フォルダが見つかりません: %s", "Folder not found: %s"), dir)
 	}
 	projects, err := ReadProjects(data)
 	if err != nil {

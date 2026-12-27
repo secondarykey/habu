@@ -5,6 +5,7 @@ import type { OpenIn } from "./App";
 import Files from "./Files";
 import Graph from "./Graph";
 import { Edit, Remove } from "./Register";
+import { t } from "./text";
 import { Name } from "./Work";
 import { AGENTS_MAX, AGENTS_WARN, baseName, kb, message, stamp, unmerged, unpushed, versions, when, workflows, worktrees } from "./view";
 
@@ -98,11 +99,11 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
   const trees = worktrees(app);
   const branches = unmerged(app);
   const setup = [
-    ["技術", (app.tech ?? []).join(" ")],
-    ["版", versions(app).map((v) => `${v.value}(${v.path})`).join("、")],
-    ["書き写し", (app.setup?.sync ?? []).join("、")],
-    ["最新タグ", app.setup?.tag],
-    ["ビルド", (app.setup?.build ?? []).join("、")],
+    [t.tech, (app.tech ?? []).join(" ")],
+    [t.version, t.list(versions(app).map((v) => t.versionIn(v.value, v.path)))],
+    [t.copies, t.list(app.setup?.sync ?? [])],
+    [t.latestTag, app.setup?.tag],
+    [t.build, t.list(app.setup?.build ?? [])],
     [".github", workflows(app)],
     ["AGENTS.md", app.agents < 0 ? "" : kb(app.agents)],
   ].filter(([, v]) => v);
@@ -118,8 +119,8 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           <h1><Name app={app} /></h1>
           <div className="registration">
             <span className="mono sub">{app.dir}</span>
-            <button className="button tiny" onClick={() => ask("edit")} aria-expanded={asking === "edit"} title="グループ・名前・状態・概要・公開先・メモを変更する">変更</button>
-            <button className="button tiny delete" onClick={() => ask("remove")} aria-expanded={asking === "remove"} title="登録を削除する">削除</button>
+            <button className="button tiny" onClick={() => ask("edit")} aria-expanded={asking === "edit"} title={t.editHint}>{t.edit}</button>
+            <button className="button tiny delete" onClick={() => ask("remove")} aria-expanded={asking === "remove"} title={t.removeHint}>{t.remove}</button>
           </div>
           {(g?.remotes ?? []).map((r) => (
             <div key={r.name} className="mono sub wrap">
@@ -131,16 +132,16 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           {(app.state || app.release || app.lastActivity) && (
             <p className="notes">
               {app.state && <span>{app.state}</span>}
-              {app.release && <span>公開先: {app.release}</span>}
-              {app.lastActivity && <span>最後に動いた日: {when(app.lastActivity)}</span>}
+              {app.release && <span>{t.releaseAt(app.release)}</span>}
+              {app.lastActivity && <span>{t.lastActivity(when(app.lastActivity))}</span>}
             </p>
           )}
           {app.memo && <p className="memo">{app.memo}</p>}
         </div>
         <div className="buttons">
-          <button className="button" onClick={() => onOpen(app.name, "claude")}>Claude Code で開く</button>
+          <button className="button" onClick={() => onOpen(app.name, "claude")}>{t.openClaude}</button>
           <button className="button" onClick={() => onOpen(app.name, "code")}>VS Code</button>
-          <button className="button" onClick={() => onOpen(app.name, "folder")}>フォルダ</button>
+          <button className="button" onClick={() => onOpen(app.name, "folder")}>{t.folder}</button>
           {terminal && <button className="button" onClick={() => onOpen(app.name, "terminal")}>{terminal}</button>}
           {g?.github && <button className="button" onClick={() => onOpen(app.name, "github")}>GitHub</button>}
         </div>
@@ -149,22 +150,22 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
       {asking === "remove" && <Remove app={app} onDone={onRemoved} onCancel={() => setAsking("")} />}
 
       {(error || app.group === Group.Error) && (
-        <div className="error" role="alert"><strong>調べられませんでした</strong><span>{error || app.error}</span></div>
+        <div className="error" role="alert"><strong>{t.scanFailed}</strong><span>{error || app.error}</span></div>
       )}
 
       {g && (
         <section className="panel">
           <div className="heading">
-            <h2>origin との差</h2>
+            <h2>{t.originTitle}</h2>
             <span className="strong">{originText(app)}</span>
             {g.remote && (
               <div className="fetch end">
-                <span className={oldFetch ? "dirty" : ""}>{g.fetchedAt ? `origin は ${when(g.fetchedAt)} に取得` : "origin を取得した記録が無い"}</span>
-                <button className="button tiny" onClick={fetchOrigin} disabled={fetching}>{fetching ? "取得しています" : "取得し直す"}</button>
+                <span className={oldFetch ? "dirty" : ""}>{g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>
+                <button className="button tiny" onClick={fetchOrigin} disabled={fetching}>{fetching ? t.fetching : t.fetch}</button>
               </div>
             )}
           </div>
-          {!detail && !error && <p className="loading">調べています</p>}
+          {!detail && !error && <p className="loading">{t.scanning}</p>}
           {detail?.graph && (detail.graph.lanes ?? []).length > 0 && (
             <Graph data={detail.graph} picked={picked} remote={!!g.remote} onPick={pick} />
           )}
@@ -183,9 +184,9 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           {picked && commit && (
             <section className="commit">
               <div className="heading">
-                <h2>選んだコミット</h2>
+                <h2>{t.picked}</h2>
                 <span>{total(commit.files ?? [])}</span>
-                <button className="button tiny end" onClick={() => pick(picked)}>閉じる</button>
+                <button className="button tiny end" onClick={() => pick(picked)}>{t.close}</button>
               </div>
               <p>{commit.commit.subject}</p>
               <div className="sub"><span className="mono">{commit.commit.hash}</span>　{stamp(commit.commit.time)}　{commit.author}</div>
@@ -196,8 +197,8 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           {g && detail && (
             <section>
               <div className="heading">
-                <h2 className={work.length ? "dirty" : ""}>未コミット</h2>
-                <span>{work.length ? total(work) : "ありません"}</span>
+                <h2 className={work.length ? "dirty" : ""}>{t.uncommitted}</h2>
+                <span>{work.length ? total(work) : t.none}</span>
               </div>
               {work.length > 0 && <Files app={app.name} source="work" files={work} version={version} />}
             </section>
@@ -205,41 +206,41 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           {g && detail?.pushes && (
             <section>
               <div className="heading">
-                <h2 className="push">push すると出ていくもの</h2>
-                <span>{push.length ? total(push) : "ファイルの差はありません"}</span>
+                <h2 className="push">{t.wouldPush}</h2>
+                <span>{push.length ? total(push) : t.noFileDiff}</span>
               </div>
               {push.length > 0 && <Files app={app.name} source="push" files={push} version={version} />}
             </section>
           )}
-          {!g && app.group === Group.NoGit && <p className="none">Git で管理していません。</p>}
+          {!g && app.group === Group.NoGit && <p className="none">{t.notInGit}</p>}
         </div>
         <div>
           {setup.length > 0 && (
             <section>
-              <div className="heading"><h2>版とビルド</h2></div>
+              <div className="heading"><h2>{t.setupTitle}</h2></div>
               <dl className="setup">{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
             </section>
           )}
           {(branches.length > 0 || trees.length > 0) && (
             <section>
               <div className="heading">
-                <h2>ほかのブランチと worktree</h2>
+                <h2>{t.branchesTitle}</h2>
               </div>
               <ul className="list">
                 {branches.map((b) => (
                   <li key={b.name}>
                     <span className="mono wrap">{b.name}</span>
-                    <span className="end branch">{b.commits} コミット取り込み前</span>
+                    <span className="end branch">{t.notMerged(b.commits)}</span>
                   </li>
                 ))}
                 {trees.map((w) => (
                   <li key={w.path} title={w.path}>
                     <span className="mono wrap">{baseName(w.path)}</span>
                     <span className="end">
-                      {w.missing && <span className="sub">フォルダが無い</span>}
-                      {w.looseCommits > 0 && <span className="danger">どのブランチにも無い {w.looseCommits} コミット</span>}
-                      {w.changes > 0 && <span className="dirty">未コミット {w.changes}</span>}
-                      {!w.missing && !w.looseCommits && !w.changes && <span className="sub">worktree・変更なし</span>}
+                      {w.missing && <span className="sub">{t.missing}</span>}
+                      {w.looseCommits > 0 && <span className="danger">{t.loose(w.looseCommits)}</span>}
+                      {w.changes > 0 && <span className="dirty">{t.uncommittedN(w.changes)}</span>}
+                      {!w.missing && !w.looseCommits && !w.changes && <span className="sub">{t.cleanTree}</span>}
                     </span>
                   </li>
                 ))}
@@ -248,19 +249,19 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           )}
           {todos.length === 0 && (
             <section>
-              <div className="heading"><h2>TODO.md</h2><span>ありません</span></div>
+              <div className="heading"><h2>TODO.md</h2><span>{t.none}</span></div>
             </section>
           )}
-          {todos.map((t) => (
-            <section key={t.file}>
+          {todos.map((f) => (
+            <section key={f.file}>
               <div className="heading">
-                <h2>{todos.length > 1 ? `TODO.md(${t.label})` : "TODO.md"}</h2>
-                <span>{t.free ? "自由な書き方なので、ファイルを直接見てください" : `残り ${t.items?.length ?? 0} 件`}</span>
+                <h2>{todos.length > 1 ? `TODO.md (${f.label})` : "TODO.md"}</h2>
+                <span>{f.free ? t.free : t.left(f.items?.length ?? 0)}</span>
               </div>
               <ul className="list">
-                {[...(t.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
+                {[...(f.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
                   <li key={i.number}>
-                    <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? "作業中" : i.number}</span>
+                    <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? t.inProgress : i.number}</span>
                     <span className="wrap">{i.text}</span>
                   </li>
                 ))}
@@ -277,18 +278,21 @@ function total(files: File[]): string {
   const known = files.filter((f) => f.status !== "??");
   const added = files.length - known.length; // Git にまだ入れていないので、行数は分からない
   const sum = (k: "add" | "del") => known.reduce((n, f) => n + f[k], 0);
-  return [known.length && `${known.length} ファイル　+${sum("add")} −${sum("del")}`, added && `新しいもの ${added} 件`].filter(Boolean).join("、");
+  const parts: string[] = [];
+  if (known.length) parts.push(t.filesN(known.length, sum("add"), sum("del")));
+  if (added) parts.push(t.newN(added));
+  return t.list(parts);
 }
 
 function originText(app: AppStatus): string {
   const g = app.git!;
-  if (!g.lastCommit) return "まだコミットがありません";
-  if (!g.remote) return "origin が無く、この PC にだけあります";
+  if (!g.lastCommit) return t.noCommits;
+  if (!g.remote) return t.noOrigin;
   const n = unpushed(app);
-  const where = g.branch || "今の場所";
-  const behind = g.behind ? `、${g.upstream} にあって手元に無いコミットが ${g.behind} 個` : "";
-  if (n) return `${where} に、origin に無いコミットが ${n} 個${behind}`;
+  const where = g.branch || t.here;
+  const behind = g.behind ? t.andBehind(g.upstream, g.behind) : "";
+  if (n) return t.notOnOrigin(where, n) + behind;
   // 別の名前のブランチとしてだけ push してある
-  if (g.ahead) return `${g.upstream} より ${g.ahead} 個先(コミットは origin の別のブランチにある)${behind}`;
-  return `origin に無いコミットはありません${behind}`;
+  if (g.ahead) return t.aheadOf(g.upstream, g.ahead) + behind;
+  return t.allOnOrigin + behind;
 }

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 // StaleDays 日より長く動いていないアプリの未コミット・未push は、作業中ではなく「置きっぱなし」とみなす。
@@ -184,7 +186,7 @@ func (s *AppStatus) scanWork(a *App, now time.Time) {
 		}
 	}
 	if a.Missing {
-		s.Group, s.Error = Error, "フォルダが見つかりません: "+a.Dir
+		s.Group, s.Error = Error, lang.T("フォルダが見つかりません: ", "Folder not found: ")+a.Dir
 		return
 	}
 	if a.Git {

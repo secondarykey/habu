@@ -21,6 +21,21 @@ export interface Edited {
 }
 
 /**
+ * Settings は画面の設定。
+ */
+export interface Settings {
+    /**
+     * system / ja / en
+     */
+    "language": string;
+
+    /**
+     * system / light / dark
+     */
+    "theme": string;
+}
+
+/**
  * State は画面を開いたときに要るもの。
  */
 export interface State {
@@ -35,6 +50,12 @@ export interface State {
      * 知らせること。無ければ空
      */
     "notice": string;
+    "settings": Settings;
+
+    /**
+     * 画面に出す言語(ja / en)。設定が「システム既定」なら OS の言語
+     */
+    "language": string;
 
     /**
      * 前に調べた結果。無ければ null
