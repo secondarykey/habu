@@ -1,6 +1,7 @@
 // Package status は登録したアプリを見て回り、今の状態を調べる。
 //
-// 画面も `habu-cli status` も、ここで調べた同じ結果から作る。読むだけで、アプリのファイルや Git は書き換えない。
+// 画面も `habu-cli status` も、ここで調べた同じ結果から作る。アプリのファイルで書き換えるのは、
+// 画面で直した TODO.md の行だけ(todoedit.go)。Git は書き換えない。
 //
 //	apps, err := status.Load(data)       // 全アプリの Git と課題
 //	report := status.NewReport(data, apps) // 作業中のもの・枝・worktree まで調べて、JSON にできる形にする
@@ -24,6 +25,9 @@ const (
 type TodoItem struct {
 	Mark string // ⬜ 🔧 など。無ければ空
 	Text string
+	Line int    // 書いてある行(1から)。Key と同じく、書き換えられるものだけに入る
+	Key  string // 行の中身を見分ける鍵(TodoRef)
+	Row  bool   // 表の行
 }
 
 // App は1アプリ分の調べた結果。
@@ -64,6 +68,9 @@ type TodoFile struct {
 	File  string
 	Kind  string // table / checkbox / heading / bullet / free
 	Items []TodoItem
+
+	Places []string // 課題を足せる所の見出し。書き換えられない形なら無い
+	Drop   bool     // 済んだら行を消す決まりがある
 }
 
 // DefaultData は、いつも使うデータのフォルダ(Windows なら %APPDATA%\habu)。

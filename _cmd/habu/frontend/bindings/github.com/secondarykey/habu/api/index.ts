@@ -9,5 +9,6 @@ export {
 export type {
     Edited,
     Settings,
-    State
+    State,
+    TodoEdited
 } from "./models.js";

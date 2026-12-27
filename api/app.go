@@ -39,13 +39,22 @@ type App struct {
 
 	mu       sync.Mutex
 	report   *status.Report
-	edits    int // 登録か INBOX.md を書き換えた回数
+	edits    int // 登録か INBOX.md か TODO.md を書き換えた回数
 	settings Settings
 
 	scan sync.Mutex // 同時に2つ調べない
 	edit sync.Mutex // 登録や設定を同時に2つ書き換えない
 
 	details sync.Map // フォルダごとの *sync.Mutex。同じアプリを同時に2つ調べない
+
+	undo   *todoUndo // 最後の TODO.md の書き換え。mu で守る
+	undoID int
+}
+
+type todoUndo struct {
+	id     int
+	app    string
+	change *status.TodoChange
 }
 
 // State は画面を開いたときに要るもの。
@@ -269,12 +278,100 @@ func (a *App) OpenTodo(app, file string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkTodo(s, file); err != nil {
+		return err
+	}
+	return a.opt.Open(file)
+}
+
+// checkTodo は、file が s の TODO.md か。画面から受け取ったパスを、そのまま開いたり書き換えたりしないため。
+func checkTodo(s *status.AppStatus, file string) error {
 	for _, t := range s.Todos {
 		if t.File == file {
-			return a.opt.Open(file)
+			return nil
 		}
 	}
-	return fmt.Errorf(lang.T("%s の TODO.md ではありません: %s", "Not a TODO.md of %s: %s"), app, file)
+	return fmt.Errorf(lang.T("%s の TODO.md ではありません: %s", "Not a TODO.md of %s: %s"), s.Name, file)
+}
+
+// TodoEdited は TODO.md を書き換えた結果。
+type TodoEdited struct {
+	App  *status.AppStatus `json:"app"`  // 調べ直した状態
+	Undo int               `json:"undo"` // UndoTodo に渡す番号。何も変わらなかったら 0
+}
+
+// TodoSource は課題の文を、書いてあるままの形で返す。
+func (a *App) TodoSource(app, file string, ref status.TodoRef) (string, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return "", err
+	}
+	if err := checkTodo(s, file); err != nil {
+		return "", err
+	}
+	return status.TodoSource(file, ref)
+}
+
+// AddTodo は app の TODO.md に課題を足す。place と title は、足す所(Todo.Places)の番号と中身。
+func (a *App) AddTodo(app, file string, place int, title, text string) (*TodoEdited, error) {
+	return a.editTodo(app, file, "足しました", func() (*status.TodoChange, error) { return status.AddTodo(file, place, title, text) })
+}
+
+// SetTodo は課題の文を書き換える。
+func (a *App) SetTodo(app, file string, ref status.TodoRef, text string) (*TodoEdited, error) {
+	return a.editTodo(app, file, "書き換えました", func() (*status.TodoChange, error) { return status.SetTodo(file, ref, text) })
+}
+
+// FinishTodo は課題を済みにする。済んだら行を消す決まりのファイル(Todo.Drop)では消す。
+func (a *App) FinishTodo(app, file string, ref status.TodoRef) (*TodoEdited, error) {
+	return a.editTodo(app, file, "済みにしました", func() (*status.TodoChange, error) { return status.FinishTodo(file, ref) })
+}
+
+// RemoveTodo は課題を消す。
+func (a *App) RemoveTodo(app, file string, ref status.TodoRef) (*TodoEdited, error) {
+	return a.editTodo(app, file, "消しました", func() (*status.TodoChange, error) { return status.RemoveTodo(file, ref) })
+}
+
+// UndoTodo は、最後の書き換えを元に戻す。id はその TodoEdited.Undo。
+func (a *App) UndoTodo(id int) (*TodoEdited, error) {
+	a.mu.Lock()
+	u := a.undo
+	a.mu.Unlock()
+	if u == nil || u.id != id {
+		return nil, errors.New(lang.T("もう元に戻せません", "This can no longer be undone"))
+	}
+	return a.editTodo(u.app, u.change.File, "元に戻しました", func() (*status.TodoChange, error) { return nil, u.change.Undo() })
+}
+
+// editTodo は edit で file を書き換え、app の課題を調べ直す。
+func (a *App) editTodo(app, file, done string, edit func() (*status.TodoChange, error)) (*TodoEdited, error) {
+	out := &TodoEdited{}
+	// 書き換える前の課題を、あとから画面に出さないように、同じアプリを調べている間は待つ
+	d, err := a.detail(app, func(s *status.AppStatus, dirs []string) (*status.Detail, error) {
+		if err := checkTodo(s, file); err != nil {
+			return nil, err
+		}
+		c, err := edit()
+		if err != nil {
+			return nil, err
+		}
+		a.mu.Lock()
+		a.edits++ // 全部を調べている途中なら、書き換える前のものかもしれない
+		a.undo = nil
+		if c != nil {
+			a.undoID++
+			a.undo = &todoUndo{a.undoID, app, c}
+			out.Undo = a.undoID
+		}
+		a.mu.Unlock()
+		log.Info("TODO.md: "+done, "name", app, "file", file)
+		return status.UpdatePart(s, status.PartTodos, dirs)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.App = d.App
+	return out, nil
 }
 
 // OpenData はデータのフォルダを開く。projects.json が読めなくなったときに、控えから戻せるように。

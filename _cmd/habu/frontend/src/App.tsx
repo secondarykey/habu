@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Window } from "@wailsio/runtime";
-import { App as api, type Settings as Values, type State } from "../bindings/github.com/secondarykey/habu/api";
+import { App as api, type Settings as Values, type State, type TodoEdited } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, type AppStatus, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
 import { Register } from "./Register";
@@ -9,10 +9,12 @@ import Settings, { apply } from "./Settings";
 import Sidebar from "./Sidebar";
 import Split from "./Split";
 import { t } from "./text";
+import type { OnTodo } from "./TodoList";
 import Todos from "./Todos";
 import Work from "./Work";
 import { chooseFolder, message, stamp, todoCount } from "./view";
 
+const UNDO_TIME = 15000; // 「元に戻す」を出しておく時間
 const FETCHES = 8; // origin をまとめて取得するときに、同時に取得する数
 
 const GEAR =
@@ -38,6 +40,8 @@ export default function App({ first, failure }: { first: State | null; failure: 
   const [asking, setAsking] = useState<"" | "rescan" | "fetch">(""); // 全部にすることを、始めてよいか聞いている
   const [took, setTook] = useState(0); // 前に全体を調べ直すのにかかった時間(ミリ秒)。まだなら 0
   const [notice, setNotice] = useState(first?.notice ?? "");
+  const [undo, setUndo] = useState<{ id: number; done: string } | null>(null); // 最後に TODO.md を書き換えたこと
+  const [todoEdits, setTodoEdits] = useState(0);
   const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null); // origin をまとめて取得している
   const [failures, setFailures] = useState<Failure[]>([]); // まとめて取得したときに、取得できなかったもの
 
@@ -87,6 +91,12 @@ export default function App({ first, failure }: { first: State | null; failure: 
     return () => clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), UNDO_TIME);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
   const change = async (next: Values) => {
     try {
       const s = await api.SaveSettings(next);
@@ -122,6 +132,24 @@ export default function App({ first, failure }: { first: State | null; failure: 
   const update = useCallback((next: AppStatus) => {
     setReport((r) => r && { ...r, apps: (r.apps ?? []).map((a) => (a?.name === next.name ? next : a)) });
   }, []);
+  const onTodo = useCallback((e: TodoEdited, done: string) => {
+    again.current = true; // 調べている途中のものには、書き換える前の課題が入っている
+    if (e.app) update(e.app);
+    setTodoEdits((n) => n + 1);
+    setUndo(e.undo ? { id: e.undo, done } : null);
+    setNotice("");
+  }, [update]);
+  const undoTodo = async (id: number) => {
+    setUndo(null);
+    try {
+      const e = await api.UndoTodo(id);
+      if (e) onTodo(e, "");
+      setNotice(t.undone);
+    } catch (e) {
+      setNotice(message(e));
+    }
+  };
+  const on: OnTodo = { onApp: update, onEdited: onTodo, onNotice: setNotice };
   const open: OpenIn = (app, where) => {
     api.Open(app, where).catch((e) => setNotice(message(e)));
   };
@@ -244,7 +272,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
               <button className="button" onClick={register}>{t.register}</button>
             </div>
           ) : (
-            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} groups={groups} onApp={update} onOpen={open} onNotice={setNotice} onEdited={onEdited} onRemoved={onRemoved} />
+            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onEdited={onEdited} onRemoved={onRemoved} />
           )}
           {/* 絞り込みや開いたものが、プロジェクトを開いて戻っても残るように、出したまま隠す */}
           {report && apps.length > 0 && (
@@ -257,7 +285,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
                 </div>
               )}
               <div hidden={!!app || page !== "work"}><Work apps={apps} found={found} failures={failures} onSelect={select} onRegister={inspect} /></div>
-              <div hidden={!!app || page !== "todos"}><Todos apps={apps} inbox={report.inbox ?? []} onSelect={select} onInbox={onInbox} onNotice={setNotice} /></div>
+              <div hidden={!!app || page !== "todos"}><Todos apps={apps} inbox={report.inbox ?? []} onSelect={select} onInbox={onInbox} on={on} /></div>
             </>
           )}
         </main>
@@ -292,7 +320,10 @@ export default function App({ first, failure }: { first: State | null; failure: 
         )}
       </footer>
 
-      {notice && <div className="notice" role="alert">{notice}</div>}
+      <div className="notices">
+        {notice && <div className="notice" role="alert">{notice}</div>}
+        {undo && <div key={undo.id} className="notice" role="status">{undo.done}<button className="link" onClick={() => undoTodo(undo.id)}>{t.undo}</button></div>}
+      </div>
     </div>
   );
 }

@@ -108,6 +108,9 @@ type Todo struct {
 	File  string     `json:"file"`
 	Free  bool       `json:"free"` // 自由形式で項目を拾えない。File を直接読む
 	Items []TodoLine `json:"items"`
+
+	Places []string `json:"places"` // 画面から課題を足せる所の見出し。画面から書き換えられない形なら空
+	Drop   bool     `json:"drop"`   // 済んだら行を消す決まりがある
 }
 
 type TodoLine struct {
@@ -115,6 +118,9 @@ type TodoLine struct {
 	Doing  bool   `json:"doing"`  // 🔧 作業中
 	Mark   string `json:"mark"`
 	Text   string `json:"text"`
+
+	Row     bool `json:"row"` // 表の行。文は1行だけ
+	TodoRef      // 画面から書き換えられない形なら空
 }
 
 // NewReport は Load で得た apps から Report を作る。data は INBOX.md のあるフォルダ。Found は呼ぶ側で入れる。
@@ -163,9 +169,9 @@ func InboxOf(data string) []string {
 func todosOf(a *App) []Todo {
 	out := []Todo{}
 	for _, t := range a.Todos {
-		x := Todo{Label: t.Label, File: t.File, Free: t.Kind == "free", Items: []TodoLine{}}
+		x := Todo{Label: t.Label, File: t.File, Free: t.Kind == "free", Items: []TodoLine{}, Places: append([]string{}, t.Places...), Drop: t.Drop}
 		for i, it := range t.Items {
-			x.Items = append(x.Items, TodoLine{Number: i + 1, Doing: it.Mark == "🔧", Mark: it.Mark, Text: CleanText(it.Text)})
+			x.Items = append(x.Items, TodoLine{Number: i + 1, Doing: it.Mark == "🔧", Mark: it.Mark, Text: CleanText(it.Text), Row: it.Row, TodoRef: TodoRef{it.Line, it.Key}})
 		}
 		out = append(out, x)
 	}

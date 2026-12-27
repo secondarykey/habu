@@ -390,6 +390,57 @@ func TestOpenTodo(t *testing.T) {
 	}
 }
 
+// 画面から直した課題がファイルにも前の結果にも入り、最後の1つだけ元に戻せること
+func TestEditTodo(t *testing.T) {
+	data := newData(t)
+	a := newApp(t, t.TempDir(), data, nil)
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const app = "Tools/foo"
+	todo := r.Apps[0].Todos[0]
+	texts := func(x *TodoEdited) (out []string) {
+		for _, i := range x.App.Todos[0].Items {
+			out = append(out, i.Text)
+		}
+		return
+	}
+	added, err := a.AddTodo(app, todo.File, 0, todo.Places[0], "足した")
+	if err != nil || !slices.Equal(texts(added), []string{"やりかけ", "足した"}) {
+		t.Fatalf("%+v, %v", added, err)
+	}
+	if got := a.State().Report.Apps[0].Todos[0].Items; len(got) != 2 {
+		t.Errorf("前の結果に入っていない: %+v", got)
+	}
+	if len(todo.Items) != 1 {
+		t.Error("画面に渡した結果を書き換えた")
+	}
+	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, "変えた")
+	if err != nil || !slices.Equal(texts(set), []string{"変えた", "足した"}) {
+		t.Fatalf("%+v, %v", set, err)
+	}
+	if _, err := a.FinishTodo(app, todo.File, todo.Items[0].TodoRef); err == nil {
+		t.Error("文が変わったあとなのに、前の課題を済みにした")
+	}
+	if _, err := a.UndoTodo(added.Undo); err == nil {
+		t.Error("最後ではない書き換えを戻した")
+	}
+	back, err := a.UndoTodo(set.Undo)
+	if err != nil || back.Undo != 0 || !slices.Equal(texts(back), []string{"やりかけ", "足した"}) {
+		t.Fatalf("%+v, %v", back, err)
+	}
+	if _, err := a.UndoTodo(set.Undo); err == nil {
+		t.Error("2度戻した")
+	}
+
+	other := filepath.Join(filepath.Dir(todo.File), "README.md")
+	write(t, other, "| ⬜ | x |\n")
+	if _, err := a.RemoveTodo(app, other, todo.Items[0].TodoRef); err == nil {
+		t.Error("TODO.md ではないものを書き換えた")
+	}
+}
+
 // 設定が残り、言語が変わると Go で作る文も変わること。読めない設定や知らない値は既定にすること
 func TestSettings(t *testing.T) {
 	t.Cleanup(func() { lang.Set(lang.Japanese) })

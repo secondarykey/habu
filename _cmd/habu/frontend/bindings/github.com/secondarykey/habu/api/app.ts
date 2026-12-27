@@ -33,6 +33,13 @@ export function AddProjects(ps: status$0.Project[] | null): $CancellablePromise<
 }
 
 /**
+ * AddTodo は app の TODO.md に課題を足す。place と title は、足す所(Todo.Places)の番号と中身。
+ */
+export function AddTodo(app: string, file: string, place: number, title: string, text: string): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(366067573, app, file, place, title, text);
+}
+
+/**
  * Commit は1つのコミットの中身を返す。
  */
 export function Commit(app: string, hash: string): $CancellablePromise<status$0.CommitDetail | null> {
@@ -72,6 +79,13 @@ export function Fetch(app: string): $CancellablePromise<void> {
  */
 export function FetchQuiet(app: string): $CancellablePromise<void> {
     return $Call.ByID(3738436454, app);
+}
+
+/**
+ * FinishTodo は課題を済みにする。済んだら行を消す決まりのファイル(Todo.Drop)では消す。
+ */
+export function FinishTodo(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(1657988097, app, file, ref);
 }
 
 /**
@@ -124,10 +138,24 @@ export function RemoveProject(app: string): $CancellablePromise<status$0.Report 
 }
 
 /**
+ * RemoveTodo は課題を消す。
+ */
+export function RemoveTodo(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(3563035210, app, file, ref);
+}
+
+/**
  * SaveSettings は設定を残して、今から使う。言語が変わると State のほかの文も変わるので、State を返す。
  */
 export function SaveSettings(s: $models.Settings): $CancellablePromise<$models.State | null> {
     return $Call.ByID(541869382, s);
+}
+
+/**
+ * SetTodo は課題の文を書き換える。
+ */
+export function SetTodo(app: string, file: string, ref: status$0.TodoRef, text: string): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(4207538662, app, file, ref, text);
 }
 
 /**
@@ -142,6 +170,20 @@ export function Settings(): $CancellablePromise<$models.Settings> {
  */
 export function State(): $CancellablePromise<$models.State> {
     return $Call.ByID(3453573667);
+}
+
+/**
+ * TodoSource は課題の文を、書いてあるままの形で返す。
+ */
+export function TodoSource(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<string> {
+    return $Call.ByID(3295990931, app, file, ref);
+}
+
+/**
+ * UndoTodo は、最後の書き換えを元に戻す。id はその TodoEdited.Undo。
+ */
+export function UndoTodo(id: number): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(2474966420, id);
 }
 
 /**

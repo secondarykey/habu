@@ -7,6 +7,7 @@ import Fold from "./Fold";
 import Graph from "./Graph";
 import { Edit, Remove } from "./Register";
 import { t } from "./text";
+import TodoList, { AddTodo, editable, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
 import { AGENTS_MAX, AGENTS_WARN, baseName, kb, message, stamp, unmerged, unpushed, versions, when, workflows, worktrees } from "./view";
 
@@ -17,15 +18,16 @@ type Props = {
   generated: string; // 全体を調べ直した時刻。変わったら、ここも調べ直す
   terminal: string; // ターミナルを開くボタンの名前。空なら出さない
   groups: string[];
-  onApp: (app: AppStatus) => void;
+  todoEdits: number; // TODO.md を書き換えた回数。変わったら、未コミットも調べ直す
+  on: OnTodo;
   onOpen: OpenIn;
-  onNotice: (text: string) => void;
   onEdited: (name: string, report: Report | null) => void;
   onRemoved: (name: string, report: Report | null) => void;
 };
 
 // 1つのリポジトリ。アプリを切り替えるたびに作り直される(App.tsx の key)。
-export default function Repo({ app, generated, terminal, groups, onApp, onOpen, onNotice, onEdited, onRemoved }: Props) {
+export default function Repo({ app, generated, terminal, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
+  const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
@@ -89,6 +91,12 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
       setUpdating((p) => p.filter((x) => x !== part));
     }
   };
+  const seenEdits = useRef(todoEdits);
+  useEffect(() => {
+    if (seenEdits.current === todoEdits) return;
+    seenEdits.current = todoEdits;
+    if (app.git) update(Part.PartWork);
+  });
   const updateButton = (part: Part, hint: string) => (
     <button className={"update" + (updating.includes(part) ? " busy" : "")} onClick={() => update(part)} disabled={loading || updating.includes(part)} aria-label={hint} title={hint}>
       <svg width="16" height="16" viewBox="0 0 16 16"><path d="M13.2 6.2A5.5 5.5 0 1 0 13.5 8.6M13.5 2.6V6.4H9.7" /></svg>
@@ -283,16 +291,9 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
               summary={<span>{f.free ? t.free : t.left(f.items?.length ?? 0)}</span>}
               action={updateButton(Part.PartTodos, t.updateTodos)}
             >
-              {f.free ? <p className="none">{t.freeOpen}</p> : (f.items ?? []).length > 0 && (
-                <ul className="list">
-                  {[...(f.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
-                    <li key={i.number}>
-                      <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? t.inProgress : i.number}</span>
-                      <span className="wrap">{i.text}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {f.free ? <p className="none">{t.freeOpen}</p> : <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}
+              {editable(f) && <AddTodo app={app} todo={f} on={on} />}
+              <button className="more" onClick={() => api.OpenTodo(app.name, f.file).catch((e) => onNotice(message(e)))}>{t.openTodo}</button>
             </Fold>
           ))}
         </div>

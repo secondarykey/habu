@@ -17,7 +17,7 @@ func dirKey(dir string) string {
 	return dir
 }
 
-var mdNoise = strings.NewReplacer("**", "", "__", "", "`", "", "|", "/")
+var mdNoise = strings.NewReplacer(`\|`, "|", "**", "", "__", "", "`", "", "|", "/")
 
 func readmeSummary(path, name string) string {
 	b, err := os.ReadFile(path)

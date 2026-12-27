@@ -551,6 +551,16 @@ export interface Todo {
      */
     "free": boolean;
     "items": TodoLine[] | null;
+
+    /**
+     * 画面から課題を足せる所の見出し。画面から書き換えられない形なら空
+     */
+    "places": string[] | null;
+
+    /**
+     * 済んだら行を消す決まりがある
+     */
+    "drop": boolean;
 }
 
 export interface TodoLine {
@@ -565,6 +575,36 @@ export interface TodoLine {
     "doing": boolean;
     "mark": string;
     "text": string;
+
+    /**
+     * 表の行。文は1行だけ
+     */
+    "row": boolean;
+
+    /**
+     * 調べたときの行(1から)
+     */
+    "line": number;
+
+    /**
+     * そのときの中身の鍵。違っていれば書き換えない
+     */
+    "key": string;
+}
+
+/**
+ * TodoRef は TODO.md の課題1つを指す。
+ */
+export interface TodoRef {
+    /**
+     * 調べたときの行(1から)
+     */
+    "line": number;
+
+    /**
+     * そのときの中身の鍵。違っていれば書き換えない
+     */
+    "key": string;
 }
 
 export interface VerSrc {

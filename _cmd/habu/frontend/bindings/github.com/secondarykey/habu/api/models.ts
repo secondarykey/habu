@@ -62,3 +62,18 @@ export interface State {
      */
     "report": status$0.Report | null;
 }
+
+/**
+ * TodoEdited は TODO.md を書き換えた結果。
+ */
+export interface TodoEdited {
+    /**
+     * 調べ直した状態
+     */
+    "app": status$0.AppStatus | null;
+
+    /**
+     * UndoTodo に渡す番号。何も変わらなかったら 0
+     */
+    "undo": number;
+}

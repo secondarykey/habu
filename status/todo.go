@@ -2,6 +2,8 @@ package status
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,10 +13,11 @@ import (
 	"github.com/secondarykey/habu/lang"
 )
 
-// TODO.md と INBOX.md を読む。
+// TODO.md と INBOX.md を読む。書き換えるのは todoedit.go。
 
 var (
-	rowRe      = regexp.MustCompile(`^\|\s*(⬜|🔧|✅|❌|⏸️?|🟡|🔴)\s*\|\s*(.*?)\s*\|`)
+	// 表の行。課題の欄の \| は区切りではない
+	rowRe      = regexp.MustCompile(`^\|\s*(⬜|🔧|✅|❌|⏸️?|🟡|🔴)\s*\|\s*((?:[^|\\]|\\.)*?)\s*\|`)
 	checkRe    = regexp.MustCompile(`^\s*[-*]\s+\[( |x|X)\]\s+(.*)$`)
 	numHeadRe  = regexp.MustCompile(`^##\s+\d+[.)．]\s*(.*)$`)
 	bulletRe   = regexp.MustCompile(`^[-*]\s+(.*)$`)
@@ -23,68 +26,242 @@ var (
 	statusLine = regexp.MustCompile(`^状態[:：]`)
 	// 見出しの課題のうち、終わった・やらないと決めたもの
 	closedHeadRe = regexp.MustCompile(`対象外|完了|済み|やらない|見送`)
+
+	headRe      = regexp.MustCompile(`^#{1,6}\s+(.*?)\s*#*$`)
+	emptyHeadRe = regexp.MustCompile(`^\|\s*\|`)                                                        // 1つ目の見出しが空の表(印の列)
+	ruleRe      = regexp.MustCompile(`^\|[\s:|-]*-[\s:|-]*$`)                                           // 表の見出しの下の線
+	blockRe     = regexp.MustCompile("^\\s*([-*+]\\s|\\d+[.)]\\s|#|>|\\||<|```|~~~|---|\\*\\*\\*|___)") // 前の行の続きにならない行
+
+	// 「済んだら行を消す」などと書いてあるか
+	dropRe    = regexp.MustCompile(`(?:済んだ|終わった|完了した|片付いた|直した)(?:ら|もの|課題|行)[^。]*?(?:消す|消して|削除する|削除して|載せない|残さない)`)
+	dropEnRe  = regexp.MustCompile(`(?i)\b(?:done|finished|completed?)\b[^.]*\b(?:remove|delete)d?\b|\b(?:remove|delete)\b[^.]*\b(?:done|finished|completed?)\b`)
+	keepEnRe  = regexp.MustCompile(`(?i)\b(?:not|never)\b|n't\b`)
+	todoFence = "```"
 )
+
+// todoDoc は TODO.md を読んだもの。
+type todoDoc struct {
+	lines  []string // 改行も含めた行。つなげると元に戻る
+	kind   string   // TodoFile.Kind
+	items  []TodoItem
+	marked []todoEntry // 表の行とチェックボックスの全部(終わったものも)。書いてある順
+	places []todoPlace // 課題を足せる所
+	drop   bool        // 済んだら行を消す決まりがある
+}
+
+// todoEntry は印のある課題1つ。
+type todoEntry struct {
+	at, end int  // 行の範囲(end は含まない)。チェックボックスは、続きの行も入れる
+	row     bool // 表の行
+	open    bool
+	nested  bool // チェックボックスの中に、別のチェックボックスがある
+	text    string
+	key     string // 中身を見分ける鍵
+}
+
+// todoPlace は課題を足せる所。
+type todoPlace struct {
+	title  string // すぐ上の見出し。無ければ空
+	at     int    // この行の前に足す
+	cells  int    // 表の列の数。チェックボックスなら 0
+	bullet string // チェックボックスの、印までの文字(「- 」など)
+}
 
 func parseTodo(path string, a *TodoFile) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return
 	}
-	lines := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+	d := readTodo(b)
+	a.Kind, a.Items, a.Drop = d.kind, d.items, d.drop
+	for _, p := range d.places {
+		a.Places = append(a.Places, p.title)
+	}
+}
 
+// lineText は改行を除いた行。
+func lineText(l string) string { return strings.TrimSuffix(strings.TrimSuffix(l, "\n"), "\r") }
+
+func readTodo(b []byte) *todoDoc {
+	d := &todoDoc{lines: strings.SplitAfter(string(b), "\n")}
 	var rows, checks, heads, bullets []TodoItem
-	inFence := false
-	for _, l := range lines {
-		if strings.HasPrefix(strings.TrimSpace(l), "```") {
+	var tables, boxes []todoPlace
+	type box struct{ section, indent int }
+	var last box // 最後のチェックボックスのある見出しと、その段
+	title, section := "", 0
+	inFence, done := false, false
+	table := -1 // 今の表の1行目
+	marks := false
+	first := len(d.lines) // 最初の課題か、足せる所
+	endTable := func(i int) {
+		if table < 0 {
+			return
+		}
+		head := lineText(d.lines[table])
+		hasRule := i-table >= 2 && ruleRe.MatchString(lineText(d.lines[table+1]))
+		if marks || i-table == 2 && hasRule && emptyHeadRe.MatchString(head) {
+			tables = append(tables, todoPlace{title: title, at: i, cells: max(2, cellCount(head))})
+			first = min(first, table)
+		}
+		table, marks = -1, false
+	}
+	for i := range d.lines {
+		l := lineText(d.lines[i])
+		if !strings.HasPrefix(l, "|") || inFence {
+			endTable(i)
+		}
+		if strings.HasPrefix(strings.TrimSpace(l), todoFence) {
 			inFence = !inFence
 			continue
 		}
 		if inFence {
 			continue
 		}
+		if strings.HasPrefix(l, "|") && table < 0 {
+			table = i
+		}
 		if m := rowRe.FindStringSubmatch(l); m != nil {
-			if openMarks[m[1]] {
-				rows = append(rows, TodoItem{m[1], m[2]})
+			e := todoEntry{at: i, end: i + 1, row: true, open: openMarks[m[1]], text: m[2]}
+			e.key = d.key(e)
+			d.marked = append(d.marked, e)
+			marks = true
+			if e.open {
+				rows = append(rows, TodoItem{m[1], m[2], i + 1, e.key, true})
 			}
+			done = done || m[1] == "✅"
 			continue
 		}
 		if m := checkRe.FindStringSubmatch(l); m != nil {
-			if m[1] == " " {
-				checks = append(checks, TodoItem{"⬜", m[2]})
+			e := todoEntry{at: i, open: m[1] == " ", text: m[2]}
+			e.end, e.nested = d.blockEnd(i, false)
+			e.key = d.key(e)
+			d.marked = append(d.marked, e)
+			if e.open {
+				checks = append(checks, TodoItem{"⬜", m[2], i + 1, e.key, false})
+			}
+			first = min(first, i)
+			// 足すのは、同じ見出しの、一番外側の最後のもののあと
+			end, _ := d.blockEnd(i, true)
+			switch in := indentOf(l); {
+			case len(boxes) == 0 || last.section != section:
+				boxes = append(boxes, todoPlace{title: title, at: end, bullet: l[:strings.Index(l, "[")]})
+				last = box{section, in}
+			case in <= last.indent:
+				boxes[len(boxes)-1].at = end
 			}
 			continue
 		}
+		if m := headRe.FindStringSubmatch(l); m != nil {
+			title = CleanText(m[1])
+			section++
+		}
 		if m := numHeadRe.FindStringSubmatch(l); m != nil {
 			if !closedHeadRe.MatchString(m[1]) {
-				heads = append(heads, TodoItem{"", m[1]})
+				heads = append(heads, TodoItem{Text: m[1]})
 			}
 			continue
 		}
 		if m := bulletRe.FindStringSubmatch(l); m != nil && !statusLine.MatchString(l) {
-			bullets = append(bullets, TodoItem{"", m[1]})
+			bullets = append(bullets, TodoItem{Text: m[1]})
 		}
 	}
+	endTable(len(d.lines))
 	switch {
-	case len(rows) > 0 || hasStatusTable(lines):
-		a.Kind, a.Items = "table", rows
-	case len(checks) > 0:
-		a.Kind, a.Items = "checkbox", checks
+	case len(rows) > 0 || done:
+		d.kind, d.items, d.places = "table", rows, tables
+	case len(boxes) > 0: // 全部にチェックが付いていても、見出しを課題とは読まない
+		d.kind, d.items, d.places = "checkbox", checks, boxes
 	case len(heads) > 0:
-		a.Kind, a.Items = "heading", heads
-	case len(lines) <= 40 && len(bullets) > 0:
-		a.Kind, a.Items = "bullet", bullets
+		d.kind, d.items = "heading", heads
+	case len(tables) > 0: // 行が1つも残っていない表
+		d.kind, d.places = "table", tables
+	case len(d.lines) <= 40 && len(bullets) > 0:
+		d.kind, d.items = "bullet", bullets
 	default:
-		a.Kind = "free"
+		d.kind = "free"
 	}
+	for _, l := range d.lines[:first] {
+		d.drop = d.drop || dropRe.MatchString(l) || dropEnRe.MatchString(l) && !keepEnRe.MatchString(l)
+	}
+	return d
 }
 
-func hasStatusTable(lines []string) bool {
-	for _, l := range lines {
-		if strings.HasPrefix(l, "| ✅") {
-			return true
+// key は e の行の中身の鍵。ほかの行が増えて場所がずれても変わらない。
+func (d *todoDoc) key(e todoEntry) string {
+	sum := sha256.Sum256([]byte(strings.TrimSuffix(strings.ReplaceAll(strings.Join(d.lines[e.at:e.end], ""), "\r\n", "\n"), "\n")))
+	return hex.EncodeToString(sum[:8])
+}
+
+// blockEnd は i 行目のチェックボックスの続きの終わり。中に別のチェックボックスがあれば、その前まで(inner ならそれも含める)。
+func (d *todoDoc) blockEnd(i int, inner bool) (end int, nested bool) {
+	indent := indentOf(d.lines[i])
+	inFence := false
+	end = i + 1
+	for j := i + 1; j < len(d.lines); j++ {
+		l := lineText(d.lines[j])
+		fence := strings.HasPrefix(strings.TrimSpace(l), todoFence)
+		if inFence {
+			inFence = !fence
+			end = j + 1
+			continue
+		}
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		in, next := indentOf(l), j == end
+		switch {
+		case in >= indent+2 || next && in > indent:
+			if checkRe.MatchString(l) {
+				nested = true
+				if !inner {
+					return end, true
+				}
+			}
+			inFence = fence
+		case next && !blockRe.MatchString(l): // 字下げしていない続き
+		default:
+			return end, nested
+		}
+		end = j + 1
+	}
+	return end, nested
+}
+
+func indentOf(l string) (n int) {
+	for _, c := range l {
+		switch c {
+		case ' ':
+			n++
+		case '\t':
+			n += 4 - n%4
+		default:
+			return n
 		}
 	}
-	return false
+	return n
+}
+
+// cellCount は表の行の列の数。
+func cellCount(l string) int {
+	l = strings.TrimPrefix(strings.TrimSpace(l), "|")
+	n, open := 0, false
+	for i := 0; i < len(l); i++ {
+		switch l[i] {
+		case '\\':
+			i++
+			open = true
+		case '|':
+			n++
+			open = false
+		case ' ', '\t':
+		default:
+			open = true
+		}
+	}
+	if open { // 最後の | が無い
+		n++
+	}
+	return n
 }
 
 // Inbox は INBOX.md の `- ` の行(チェック済みの `- [x]` は除く)を返す。
