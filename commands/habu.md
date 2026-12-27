@@ -4,7 +4,7 @@ description: 登録した全アプリの今の状態を調べて、気にすべ�
 
 まず、このフォルダ(habu)の RULES.md(全体の決まり)を読み、それに従う。
 
-1. `go run . status --json` で全アプリの状態を調べる(項目の意味は README.md と `status/report.go`)
+1. `habu-cli status --json` で全アプリの状態を調べる(項目の意味は README.md と `status/report.go`)
 2. 次を短くまとめて報告する
    - 未コミットの変更・未push のコミットが多いアプリ(放っておくと消えやすい順に)
    - Git 管理外 / GitHub に無いアプリのうち、最近動いているもの

@@ -418,7 +418,7 @@ export interface Remote {
 }
 
 /**
- * Report は画面と `go run . status --json` に出すもの。
+ * Report は画面と `habu-cli status --json` に出すもの。
  */
 export interface Report {
     "generated": string;

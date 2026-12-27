@@ -1,6 +1,6 @@
 // Package api は habu の画面(_cmd/habu)が呼ぶ処理。Wails には依存しない。
 //
-// 状態を調べるのは status パッケージで、`go run . status --json` と同じ結果をそのまま画面に渡す。
+// 状態を調べるのは status パッケージで、`habu-cli status --json` と同じ結果をそのまま画面に渡す。
 package api
 
 import (

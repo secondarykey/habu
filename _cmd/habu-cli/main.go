@@ -1,7 +1,8 @@
-// habu の画面と同じ内容を、コマンドで出す。
+// habu-cli は、habu の画面と同じ内容をコマンドで出す。どのフォルダで動かしてもよい。
 //
-//	go run . status                    作業中のものを画面に出す
-//	go run . status --json [名前...]   status.Report を JSON で出す
+//	habu-cli status                    作業中のものを画面に出す
+//	habu-cli status --json [名前...]   status.Report を JSON で出す
+//	habu-cli version                   版を出す
 //
 // 登録したもの(projects.json)と INBOX.md は、画面と同じデータのフォルダから読む。何も書き換えない。
 package main
@@ -13,17 +14,53 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/secondarykey/habu/status"
 )
 
-func main() {
-	if len(os.Args) > 1 && os.Args[1] == "status" {
-		os.Exit(runStatus(os.Args[2:], os.Stdout, os.Stderr))
+// version は _cmd/build.go が埋め込む版。go install で入れたときは空
+var version string
+
+const usage = `使い方: habu-cli <コマンド>
+
+  status [--json] [名前...]   登録したものの今の状態を出す(名前は グループ/名前 か、名前だけ)
+  version                     版を出す
+`
+
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func run(args []string, stdout, stderr io.Writer) int {
+	cmd := ""
+	if len(args) > 0 {
+		cmd = args[0]
 	}
-	fmt.Fprintln(os.Stderr, "使い方: go run . status [--json] [名前...]")
-	os.Exit(2)
+	switch cmd {
+	case "status":
+		return runStatus(args[1:], stdout, stderr)
+	case "version", "-version", "--version":
+		fmt.Fprintln(stdout, displayVersion())
+		return 0
+	case "help", "-h", "-help", "--help":
+		fmt.Fprint(stdout, usage)
+		return 0
+	case "":
+	default:
+		fmt.Fprintf(stderr, "知らないコマンドです: %s\n", cmd)
+	}
+	fmt.Fprint(stderr, usage)
+	return 2
+}
+
+func displayVersion() string {
+	if version != "" {
+		return version
+	}
+	if b, ok := debug.ReadBuildInfo(); ok && b.Main.Version != "" {
+		return b.Main.Version
+	}
+	return "(devel)"
 }
 
 func runStatus(args []string, stdout, stderr io.Writer) int {
@@ -32,7 +69,7 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	asJSON := fs.Bool("json", false, "JSON で出す")
 	data := fs.String("data", "", "登録したもの(projects.json)と INBOX.md のあるフォルダ(既定: 画面と同じ)")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "使い方: go run . status [--json] [アプリ名...]")
+		fmt.Fprintln(stderr, "使い方: habu-cli status [--json] [名前...]")
 		fs.PrintDefaults()
 	}
 	// アプリ名の後ろに書いた引数(status notes --json)も読む

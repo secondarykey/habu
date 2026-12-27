@@ -50,3 +50,21 @@ func TestRunStatus(t *testing.T) {
 		t.Errorf("画面に出す: %d", code)
 	}
 }
+
+func TestRun(t *testing.T) {
+	for _, x := range []struct {
+		args []string
+		code int
+		out  string // 標準出力に出すもの。空なら何も出さない
+	}{
+		{nil, 2, ""},
+		{[]string{"stauts"}, 2, ""},
+		{[]string{"help"}, 0, usage},
+		{[]string{"version"}, 0, displayVersion() + "\n"},
+	} {
+		var out, errOut bytes.Buffer
+		if code := run(x.args, &out, &errOut); code != x.code || out.String() != x.out {
+			t.Errorf("%v: %d %q", x.args, code, out.String())
+		}
+	}
+}

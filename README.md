@@ -65,12 +65,18 @@ go run ./_cmd/build.go install       # リポジトリの直下で。ビルド�
 
 ## コマンドで見る
 
-画面と同じ内容を、このフォルダで動かす `go run . status` でも出せる。`-data` で別のデータのフォルダを渡せる。
+画面と同じ内容を、`habu-cli` でも出せる。どのフォルダで動かしてもよく、AI エージェントやほかの道具から呼ぶのにも使う。読むだけで、何も書き換えない。
 
 ```
-go run . status                  # 残っているものがあるアプリだけを画面に出す
-go run . status --json           # 全アプリを JSON で出す(AI やほかの道具が読む形)
-go run . status --json editor    # アプリを選ぶ(game/editor でも、名前だけでもよい)
+go install github.com/secondarykey/habu/_cmd/habu-cli@latest
+```
+
+手元から入れるときは、このフォルダで `go install ./_cmd/habu-cli`。`_cmd/build.go install` で入れると、`habu.exe` と同じ所に入る。
+
+```
+habu-cli status                  # 残っているものがあるアプリだけを画面に出す
+habu-cli status --json           # 全アプリを JSON で出す(AI やほかの道具が読む形)
+habu-cli status --json editor    # アプリを選ぶ(game/editor でも、名前だけでもよい)
 ```
 
 アプリは `group` で分ける。
@@ -103,5 +109,5 @@ go run . status --json editor    # アプリを選ぶ(game/editor でも、名�
 - `api/` — 画面が呼ぶ処理(登録・調べ直す・詳しい中身・開く)。Wails には依存しない
 - `_cmd/habu/` — 画面。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`
 - `_cmd/build.go` — 画面の版上げ・ビルド・インストール
-- `main.go` — `go run . status`
+- `_cmd/habu-cli/` — コマンド。`_` で始まるフォルダは `./...` に入らないので、テストは `go test ./... ./_cmd/habu-cli`
 - `commands/` — Claude Code のコマンドの元(`/do` `/todo` `/triage` `/habu`)。使うときは `.claude/commands/` へ写す(`.claude/` は Git に入れない)

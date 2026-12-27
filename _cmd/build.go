@@ -70,7 +70,9 @@ const (
 
 // ★ List every Wails app under _cmd/ (install, dist and versionup handle them in this order)
 var apps = []App{
-	{Name: "habu", Dir: "_cmd/habu", Product: "habu"},
+	{Name: "habu", Dir: "_cmd/habu", Product: "habu", Extras: []Extra{
+		{Name: "habu-cli", Pkg: "./_cmd/habu-cli", VersionVar: "main.version"},
+	}},
 }
 
 // ---------------------------------------------------------------------------

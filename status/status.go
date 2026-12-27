@@ -1,6 +1,6 @@
 // Package status は登録したアプリを見て回り、今の状態を調べる。
 //
-// 画面も `go run . status` も、ここで調べた同じ結果から作る。読むだけで、アプリのファイルや Git は書き換えない。
+// 画面も `habu-cli status` も、ここで調べた同じ結果から作る。読むだけで、アプリのファイルや Git は書き換えない。
 //
 //	apps, err := status.Load(data)       // 全アプリの Git と課題
 //	report := status.NewReport(data, apps) // 作業中のもの・枝・worktree まで調べて、JSON にできる形にする

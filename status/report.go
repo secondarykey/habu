@@ -29,7 +29,7 @@ const (
 	Error Group = "error" // フォルダが見つからないか、Git の状態を調べられなかった(理由は AppStatus.Error)
 )
 
-// Report は画面と `go run . status --json` に出すもの。
+// Report は画面と `habu-cli status --json` に出すもの。
 type Report struct {
 	Generated time.Time    `json:"generated"`
 	Apps      []*AppStatus `json:"apps"`  // Load と同じ並び
