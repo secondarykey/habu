@@ -553,9 +553,9 @@ export interface Todo {
     "items": TodoLine[] | null;
 
     /**
-     * 画面から課題を足せる所の見出し。画面から書き換えられない形なら空
+     * 画面から課題を足せる所。画面から書き換えられない形なら空
      */
-    "places": string[] | null;
+    "sections": TodoPlace[] | null;
 
     /**
      * 済んだら行を消す決まりがある
@@ -574,7 +574,21 @@ export interface TodoLine {
      */
     "doing": boolean;
     "mark": string;
+
+    /**
+     * 課題の名前
+     */
     "text": string;
+
+    /**
+     * 詳細。複数行のこともある。無ければ空
+     */
+    "detail": string;
+
+    /**
+     * 資料。無ければ空
+     */
+    "docs": string;
 
     /**
      * 表の行。文は1行だけ
@@ -593,6 +607,23 @@ export interface TodoLine {
 }
 
 /**
+ * TodoPlace は課題を足せる所。
+ */
+export interface TodoPlace {
+    /**
+     * すぐ上の見出し。無ければ空
+     */
+    "title": string;
+
+    /**
+     * チェックボックス。詳細に改行を書ける
+     */
+    "box": boolean;
+    "hasDetail": boolean;
+    "hasDocs": boolean;
+}
+
+/**
  * TodoRef は TODO.md の課題1つを指す。
  */
 export interface TodoRef {
@@ -605,6 +636,26 @@ export interface TodoRef {
      * そのときの中身の鍵。違っていれば書き換えない
      */
     "key": string;
+}
+
+/**
+ * TodoSourceText は書き換える前の課題の文と、書ける欄。
+ */
+export interface TodoSourceText {
+    "title": string;
+    "detail": string;
+    "docs": string;
+    "hasDetail": boolean;
+    "hasDocs": boolean;
+}
+
+/**
+ * TodoText は課題の文。書いてあるままの Markdown で、詳細と資料は、欄が無いか何も書いてなければ空。
+ */
+export interface TodoText {
+    "title": string;
+    "detail": string;
+    "docs": string;
 }
 
 export interface VerSrc {

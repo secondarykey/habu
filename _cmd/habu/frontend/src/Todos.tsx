@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
-import TodoList, { AddTodo, editable, listless, sorted, type OnTodo } from "./TodoList";
+import TodoList, { AddTodo, editable, inside, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
 import { doingTodos, message, todoCount } from "./view";
 
@@ -77,7 +77,7 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
         </div>
         <div className="todo-files">
           {listed.map(({ app, todo, items }) => (
-            <TodoFile key={todo.file} app={app} todo={todo} items={items} all={words.length > 0} on={on} onSelect={onSelect} onOpen={() => open(app, todo)} />
+            <TodoFile key={todo.file} app={app} todo={todo} items={items} all={words.length > 0} words={words} on={on} onSelect={onSelect} onOpen={() => open(app, todo)} />
           ))}
         </div>
         {listed.length === 0 && <p className="none">{words.length ? t.noMatches : t.none}</p>}
@@ -107,12 +107,12 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
 /** 作業中を先にした課題。プロジェクトの名前が当てはまれば全部、そうでなければ中身が当てはまるものだけ */
 function pick(app: AppStatus, todo: Todo, words: string[]) {
   const name = `${app.name} ${todo.label}`.toLowerCase();
-  return sorted((todo.items ?? []).filter((i) => words.every((w) => name.includes(w) || i.text.toLowerCase().includes(w))));
+  return sorted((todo.items ?? []).filter((i) => words.every((w) => name.includes(w) || i.text.toLowerCase().includes(w) || inside(i).includes(w))));
 }
 
-type FileProps = { app: AppStatus; todo: Todo; items: ReturnType<typeof pick>; all: boolean; on: OnTodo; onSelect: (name: string) => void; onOpen: () => void };
+type FileProps = { app: AppStatus; todo: Todo; items: ReturnType<typeof pick>; all: boolean; words: string[]; on: OnTodo; onSelect: (name: string) => void; onOpen: () => void };
 
-function TodoFile({ app, todo, items, all, on, onSelect, onOpen }: FileProps) {
+function TodoFile({ app, todo, items, all, words, on, onSelect, onOpen }: FileProps) {
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const shown = all || more || items.length <= FIRST + 1 ? items : items.slice(0, FIRST); // 「ほか 1 件」にするくらいなら、そのまま出す
@@ -128,7 +128,7 @@ function TodoFile({ app, todo, items, all, on, onSelect, onOpen }: FileProps) {
           <button className="button tiny" onClick={onOpen}>{t.openTodo}</button>
         </span>
       </div>
-      <TodoList app={app} todo={todo} items={shown} on={on} />
+      <TodoList app={app} todo={todo} items={shown} words={words} on={on} />
       {shown.length < items.length && <button className="more" onClick={() => setMore(true)}>{t.more(items.length - shown.length)}</button>}
       {adding && editable(todo) && <AddTodo app={app} todo={todo} focus on={on} onAdded={() => setMore(true)} />}
     </section>

@@ -33,10 +33,10 @@ export function AddProjects(ps: status$0.Project[] | null): $CancellablePromise<
 }
 
 /**
- * AddTodo は app の TODO.md に課題を足す。place と title は、足す所(Todo.Places)の番号と中身。
+ * AddTodo は app の TODO.md に課題を足す。at と place は、足す所(Todo.Sections)の番号と中身。
  */
-export function AddTodo(app: string, file: string, place: number, title: string, text: string): $CancellablePromise<$models.TodoEdited | null> {
-    return $Call.ByID(366067573, app, file, place, title, text);
+export function AddTodo(app: string, file: string, at: number, place: status$0.TodoPlace, text: status$0.TodoText): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(366067573, app, file, at, place, text);
 }
 
 /**
@@ -49,7 +49,7 @@ export function Commit(app: string, hash: string): $CancellablePromise<status$0.
 /**
  * CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作る。
  */
-export function CreateTodo(app: string, text: string): $CancellablePromise<$models.TodoEdited | null> {
+export function CreateTodo(app: string, text: status$0.TodoText): $CancellablePromise<$models.TodoEdited | null> {
     return $Call.ByID(493662410, app, text);
 }
 
@@ -161,7 +161,7 @@ export function SaveSettings(s: $models.Settings): $CancellablePromise<$models.S
 /**
  * SetTodo は課題の文を書き換える。
  */
-export function SetTodo(app: string, file: string, ref: status$0.TodoRef, text: string): $CancellablePromise<$models.TodoEdited | null> {
+export function SetTodo(app: string, file: string, ref: status$0.TodoRef, text: status$0.TodoText): $CancellablePromise<$models.TodoEdited | null> {
     return $Call.ByID(4207538662, app, file, ref, text);
 }
 
@@ -180,9 +180,9 @@ export function State(): $CancellablePromise<$models.State> {
 }
 
 /**
- * TodoSource は課題の文を、書いてあるままの形で返す。
+ * TodoSource は課題の文を、書いてあるままの形で、書ける欄と一緒に返す。
  */
-export function TodoSource(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<string> {
+export function TodoSource(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<status$0.TodoSourceText | null> {
     return $Call.ByID(3295990931, app, file, ref);
 }
 

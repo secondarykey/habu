@@ -23,11 +23,13 @@ const (
 
 // TodoItem は開いている課題1つ。
 type TodoItem struct {
-	Mark string // ⬜ 🔧 など。無ければ空
-	Text string
-	Line int    // 書いてある行(1から)。Key と同じく、書き換えられるものだけに入る
-	Key  string // 行の中身を見分ける鍵(TodoRef)
-	Row  bool   // 表の行
+	Mark   string // ⬜ 🔧 など。無ければ空
+	Text   string // 課題の名前
+	Detail string // 詳細の欄か、チェックボックスの続きの行。無ければ空
+	Docs   string // 資料の欄。無ければ空
+	Line   int    // 書いてある行(1から)。Key と同じく、書き換えられるものだけに入る
+	Key    string // 行の中身を見分ける鍵(TodoRef)
+	Row    bool   // 表の行
 }
 
 // App は1アプリ分の調べた結果。
@@ -69,8 +71,21 @@ type TodoFile struct {
 	Kind  string // table / checkbox / heading / bullet / free
 	Items []TodoItem
 
-	Places []string // 課題を足せる所の見出し。書き換えられない形なら無い
-	Drop   bool     // 済んだら行を消す決まりがある
+	Places []TodoPlace // 課題を足せる所。書き換えられない形なら無い
+	Drop   bool        // 済んだら行を消す決まりがある
+}
+
+// TodoFields は、課題の名前のほかに書ける欄。
+type TodoFields struct {
+	HasDetail bool `json:"hasDetail"`
+	HasDocs   bool `json:"hasDocs"`
+}
+
+// TodoPlace は課題を足せる所。
+type TodoPlace struct {
+	Title string `json:"title"` // すぐ上の見出し。無ければ空
+	Box   bool   `json:"box"`   // チェックボックス。詳細に改行を書ける
+	TodoFields
 }
 
 // DefaultData は、いつも使うデータのフォルダ(Windows なら %APPDATA%\habu)。

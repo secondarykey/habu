@@ -21,6 +21,19 @@ type TodoRef struct {
 	Key  string `json:"key"`  // そのときの中身の鍵。違っていれば書き換えない
 }
 
+// TodoText は課題の文。書いてあるままの Markdown で、詳細と資料は、欄が無いか何も書いてなければ空。
+type TodoText struct {
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+	Docs   string `json:"docs"`
+}
+
+// TodoSourceText は書き換える前の課題の文と、書ける欄。
+type TodoSourceText struct {
+	TodoText
+	TodoFields
+}
+
 // TodoChange は書き換えた TODO.md。Undo で戻せる。
 type TodoChange struct {
 	File          string
@@ -33,18 +46,24 @@ func errTodoChanged() error {
 	return errors.New(lang.T("TODO.md がほかで変わっていたので、書き換えませんでした", "TODO.md was changed elsewhere, so nothing was written"))
 }
 
-// TodoSource は課題の文を、書いてあるままの形で返す(SetTodo に渡す形)。
-func TodoSource(file string, ref TodoRef) (string, error) {
+// TodoSource は課題の文を、SetTodo に渡す形で返す。
+func TodoSource(file string, ref TodoRef) (*TodoSourceText, error) {
 	d, _, err := openTodo(file)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	e, err := d.find(ref)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	text, _ := d.source(*e)
-	return text, nil
+	return &TodoSourceText{e.text, e.fields()}, nil
+}
+
+func (e *todoEntry) fields() TodoFields {
+	if e.row {
+		return e.cols.fields()
+	}
+	return TodoFields{HasDetail: true}
 }
 
 // NewTodo は、新しく作る TODO.md の、課題の前まで。書き方の決まりも入れておき、誰がどの道具で足しても同じ形になるようにする。
@@ -52,30 +71,37 @@ func TodoSource(file string, ref TodoRef) (string, error) {
 func NewTodo() string {
 	return lang.T(`# TODO
 
-課題は下の表に1行ずつ書く。詳しい説明は表に書かず、資料の欄からリンクする。済んだら行を消す。
+課題は下の表に1行ずつ書く。済んだら行を消す。
+
+- 課題: 「何をどうする」を30字くらいまでで書く。経緯や日付は入れない
+- 詳細: 背景や条件を1〜3文で書く。長くなるなら別のファイルに書き、資料からリンクする
 
 状態: ⬜ 未着手 / 🔧 作業中
 
-| | 課題 | 資料 |
-|---|---|---|
+| | 課題 | 詳細 | 資料 |
+|---|---|---|---|
 `, `# TODO
 
-Write one to-do per row in the table below. Keep details out of the table and link to them in the Docs column. Delete the row when it is done.
+Write one to-do per row in the table below. Delete the row when it is done.
+
+- To-do: what to do, in about 60 characters. Leave out background and dates
+- Details: background and conditions in one to three sentences. If it gets longer, use a separate file and link to it in Docs
 
 Status: ⬜ Not started / 🔧 In progress
 
-| | To-do | Docs |
-|---|---|---|
+| | To-do | Details | Docs |
+|---|---|---|---|
 `)
 }
 
 // CreateTodo は、TODO.md の無いフォルダ dir に、課題が1つ入った TODO.md を作る。
-func CreateTodo(dir, text string) (*TodoChange, error) {
-	text, err := rowText(text)
+func CreateTodo(dir string, text TodoText) (*TodoChange, error) {
+	d := readTodo([]byte(NewTodo()))
+	line, _, err := d.places[0].row(text)
 	if err != nil {
 		return nil, err
 	}
-	return createTodo(dir, todoRow(text, 3)+"\n")
+	return createTodo(dir, line+"\n")
 }
 
 // CreateEmptyTodo は、TODO.md の無いフォルダ dir に、課題のまだ無い TODO.md を作り、そのパスを返す。
@@ -108,65 +134,104 @@ func createTodo(dir, rows string) (*TodoChange, error) {
 	return c, nil
 }
 
-// todoRow は新しい課題の行。cells は列の数。
-func todoRow(text string, cells int) string {
-	return "| ⬜ | " + text + " |" + strings.Repeat(" |", cells-2)
+// row は p に足す行と、その文。
+func (p todoPlace) row(text TodoText) (string, TodoText, error) {
+	text, err := rowText(text, p.TodoFields)
+	if err != nil {
+		return "", text, err
+	}
+	cells := make([]string, p.cells)
+	cells[0] = "⬜"
+	for i, s := range map[int]string{p.cols.title: text.Title, p.cols.detail: text.Detail, p.cols.docs: text.Docs} {
+		if i >= 0 {
+			cells[i] = s
+		}
+	}
+	line := "|"
+	for _, c := range cells {
+		if c != "" {
+			line += " " + c
+		}
+		line += " |"
+	}
+	return line, text, nil
 }
 
-// AddTodo は課題を足す。place は足す所(Todo.Places の番号)で、title はその見出し。
-func AddTodo(file string, place int, title, text string) (*TodoChange, error) {
+// AddTodo は課題を足す。at は足す所(Todo.Sections の番号)で、place はその中身。
+func AddTodo(file string, at int, place TodoPlace, text TodoText) (*TodoChange, error) {
 	return editTodo(file, func(d *todoDoc) (*todoPatch, error) {
-		if place < 0 || place >= len(d.places) || d.places[place].title != title {
+		if at < 0 || at >= len(d.places) || d.places[at].TodoPlace != place {
 			return nil, errTodoChanged()
 		}
-		p := d.places[place]
+		p := d.places[at]
 		if p.cells > 0 {
-			text, err := rowText(text)
+			line, text, err := p.row(text)
 			if err != nil {
 				return nil, err
 			}
-			return &todoPatch{at: p.at, end: p.at, text: text, open: true,
-				lines: []string{todoRow(text, p.cells)}}, nil
+			return &todoPatch{at: p.at, end: p.at, text: text, open: true, lines: []string{line}}, nil
 		}
 		text, err := boxText(text)
 		if err != nil {
 			return nil, err
 		}
-		lines := indentRest(text, indentText(p.bullet)+"  ")
-		return &todoPatch{at: p.at, end: p.at, text: lines[0], open: true, lines: append([]string{p.bullet + "[ ] " + lines[0]}, lines[1:]...)}, nil
+		return &todoPatch{at: p.at, end: p.at, text: text, open: true, lines: boxLines(p.bullet+"[ ] ", text, indentText(p.bullet)+"  ")}, nil
 	})
 }
 
-// SetTodo は課題の文を書き換える。印とほかの欄は変えない。
-func SetTodo(file string, ref TodoRef, text string) (*TodoChange, error) {
+// SetTodo は課題の文を書き換える。変わった欄だけを書き、印とほかの欄は変えない。
+func SetTodo(file string, ref TodoRef, text TodoText) (*TodoChange, error) {
 	return editTodo(file, func(d *todoDoc) (*todoPatch, error) {
 		e, err := d.find(ref)
 		if err != nil {
 			return nil, err
 		}
-		old, prefix := d.source(*e)
 		l := lineText(d.lines[e.at])
 		if e.row {
-			if text, err = rowText(text); err != nil {
+			if text, err = rowText(text, e.fields()); err != nil {
 				return nil, err
 			}
-			m := rowRe.FindStringSubmatchIndex(l)
-			cell := text
-			if m[4] == m[5] { // 空の欄
-				cell = " " + text + " "
+			for _, c := range []struct {
+				at       int
+				old, new string
+			}{{e.cols.title, e.text.Title, text.Title}, {e.cols.detail, e.text.Detail, text.Detail}, {e.cols.docs, e.text.Docs, text.Docs}} {
+				if c.old != c.new {
+					l = setCell(l, c.at, c.new)
+				}
 			}
-			return &todoPatch{at: e.at, end: e.end, text: text, open: e.open, lines: []string{l[:m[4]] + cell + l[m[5]:]}}, nil
+			return &todoPatch{at: e.at, end: e.end, text: text, open: e.open, lines: []string{l}}, nil
 		}
 		if text, err = boxText(text); err != nil {
 			return nil, err
 		}
-		if text == strings.TrimRight(old, " \t\n") {
+		m := checkRe.FindStringSubmatchIndex(l)
+		old, prefix := d.boxText(*e, l[m[4]:m[5]])
+		if old, err := boxText(old); err == nil && old == text {
 			return nil, nil
 		}
-		lines := indentRest(text, prefix)
-		m := checkRe.FindStringSubmatchIndex(l)
-		return &todoPatch{at: e.at, end: e.end, text: lines[0], open: e.open, lines: append([]string{l[:m[4]] + lines[0]}, lines[1:]...)}, nil
+		return &todoPatch{at: e.at, end: e.end, text: text, open: e.open, lines: boxLines(l[:m[4]], text, prefix)}, nil
 	})
+}
+
+// setCell は表の行 l の i 番目の欄を s にする。欄が足りなければ増やす。
+func setCell(l string, i int, s string) string {
+	cells := splitCells(l)
+	if i >= len(cells) {
+		l = strings.TrimRight(l, " \t")
+		if n := len(cells); cells[n-1][1] == len(l) { // 最後の | が無い
+			l += " |"
+		}
+		return l + strings.Repeat(" |", i-len(cells)) + " " + s + " |"
+	}
+	from, to := cells[i][0], cells[i][1]
+	if from == to || s == "" { // 空の欄にする、または空の欄に書く
+		from = strings.LastIndex(l[:from], "|") + 1
+		to += len(l[to:]) - len(strings.TrimLeft(l[to:], " \t"))
+		if s = " " + s; s != " " {
+			s += " "
+		}
+	}
+	return l[:from] + s + l[to:]
 }
 
 // FinishTodo は課題を済みにする。済んだら行を消す決まりのファイルでは消し、ほかでは印だけを変える。
@@ -224,7 +289,7 @@ func (c *TodoChange) Undo() error {
 type todoPatch struct {
 	at, end int
 	lines   []string // 改行は含まない。空なら消すだけ
-	text    string   // 替えたあとに読めるはずの、1行目の文
+	text    TodoText // 替えたあとに読めるはずの文。チェックボックスは Title だけを見る
 	open    bool
 }
 
@@ -256,11 +321,8 @@ func (d *todoDoc) find(ref TodoRef) (*todoEntry, error) {
 	return found[0], nil
 }
 
-// source は課題の文と、続きの行の字下げ。文の続きの行からは字下げを除く。
-func (d *todoDoc) source(e todoEntry) (text, prefix string) {
-	if e.row {
-		return e.text, ""
-	}
+// boxText は、1行目の文が title のチェックボックスの文と、続きの行の字下げ。詳細からは字下げを除く。
+func (d *todoDoc) boxText(e todoEntry, title string) (text TodoText, prefix string) {
 	rest := d.lines[e.at+1 : e.end]
 	first := true
 	for _, l := range rest {
@@ -275,43 +337,52 @@ func (d *todoDoc) source(e todoEntry) (text, prefix string) {
 			prefix = prefix[:len(prefix)-1]
 		}
 	}
-	out := []string{e.text}
+	var out []string
 	for _, l := range rest {
 		out = append(out, strings.TrimPrefix(lineText(l), prefix))
 	}
 	if prefix == "" {
 		prefix = indentText(d.lines[e.at]) + "  "
 	}
-	return strings.Join(out, "\n"), prefix
+	return TodoText{Title: title, Detail: strings.Join(out, "\n")}, prefix
 }
 
 func indentText(l string) string { return l[:len(l)-len(strings.TrimLeft(l, " \t"))] }
 
-// indentRest は text を行に分け、2行目からを字下げする。
-func indentRest(text, prefix string) []string {
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		switch {
-		case i == 0:
-		case strings.TrimSpace(l) == "":
-			lines[i] = ""
-		default:
-			lines[i] = prefix + l
+// boxLines はチェックボックスの行。詳細は prefix で字下げする。
+func boxLines(head string, text TodoText, prefix string) []string {
+	out := []string{head + text.Title}
+	if text.Detail == "" {
+		return out
+	}
+	for _, l := range strings.Split(text.Detail, "\n") {
+		if strings.TrimSpace(l) == "" {
+			out = append(out, "")
+		} else {
+			out = append(out, prefix+l)
 		}
 	}
-	return lines
+	return out
 }
 
 func errNoText() error {
 	return errors.New(lang.T("課題を書いてください", "Enter a to-do"))
 }
 
-// rowText は表の欄に入る形にする。1行にし、| は区切りにならないようにする。
-func rowText(s string) (string, error) {
-	s = strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s))
-	if s == "" {
-		return "", errNoText()
+// rowText は表の欄に入る形にする。どの欄も1行にし、| は区切りにならないようにする。
+func rowText(t TodoText, has TodoFields) (TodoText, error) {
+	t = TodoText{cellText(t.Title), cellText(t.Detail), cellText(t.Docs)}
+	switch {
+	case t.Title == "":
+		return t, errNoText()
+	case t.Detail != "" && !has.HasDetail, t.Docs != "" && !has.HasDocs: // 書いている間に列が無くなった
+		return t, errTodoChanged()
 	}
+	return t, nil
+}
+
+func cellText(s string) string {
+	s = strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s))
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		switch {
@@ -323,17 +394,21 @@ func rowText(s string) (string, error) {
 		}
 		b.WriteByte(s[i])
 	}
-	return b.String(), nil
+	return b.String()
 }
 
-// boxText はチェックボックスの文にする。2行目からは続きの行になる。
-func boxText(s string) (string, error) {
-	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
-	s = strings.TrimLeft(strings.TrimRight(s, " \t\n"), " \t\n")
-	if s == "" {
-		return "", errNoText()
+// boxText はチェックボックスの文にする。資料の欄は無い。
+func boxText(t TodoText) (TodoText, error) {
+	r := strings.NewReplacer("\r\n", "\n", "\r", "\n")
+	t.Title = strings.TrimSpace(strings.ReplaceAll(r.Replace(t.Title), "\n", " "))
+	t.Detail = strings.TrimRight(r.Replace(t.Detail), " \t\n")
+	switch {
+	case t.Title == "":
+		return t, errNoText()
+	case strings.TrimSpace(t.Docs) != "":
+		return t, errTodoChanged()
 	}
-	return s, nil
+	return t, nil
 }
 
 // editTodo は file を読み直して書き換える。何も変わらなければ、書かずに nil を返す。
@@ -410,7 +485,13 @@ func (d *todoDoc) keeps(p *todoPatch, next *todoDoc) bool {
 	if len(p.lines) == 0 {
 		return len(in) == 0
 	}
-	return len(in) == 1 && in[0].at == p.at && in[0].open == p.open && in[0].text == p.text
+	if len(in) != 1 || in[0].at != p.at || in[0].open != p.open {
+		return false
+	}
+	if in[0].row {
+		return in[0].text == p.text
+	}
+	return strings.TrimSpace(in[0].text.Title) == strings.TrimSpace(p.text.Title)
 }
 
 // replaceTodo は、file が before のままなら after に置き換える。途中で止まっても、欠けたファイルは残らない。

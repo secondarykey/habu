@@ -300,25 +300,25 @@ type TodoEdited struct {
 	Undo int               `json:"undo"` // UndoTodo に渡す番号。何も変わらなかったら 0
 }
 
-// TodoSource は課題の文を、書いてあるままの形で返す。
-func (a *App) TodoSource(app, file string, ref status.TodoRef) (string, error) {
+// TodoSource は課題の文を、書いてあるままの形で、書ける欄と一緒に返す。
+func (a *App) TodoSource(app, file string, ref status.TodoRef) (*status.TodoSourceText, error) {
 	s, err := a.find(app)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := checkTodo(s, file); err != nil {
-		return "", err
+		return nil, err
 	}
 	return status.TodoSource(file, ref)
 }
 
-// AddTodo は app の TODO.md に課題を足す。place と title は、足す所(Todo.Places)の番号と中身。
-func (a *App) AddTodo(app, file string, place int, title, text string) (*TodoEdited, error) {
-	return a.editTodo(app, file, "足しました", func() (*status.TodoChange, error) { return status.AddTodo(file, place, title, text) })
+// AddTodo は app の TODO.md に課題を足す。at と place は、足す所(Todo.Sections)の番号と中身。
+func (a *App) AddTodo(app, file string, at int, place status.TodoPlace, text status.TodoText) (*TodoEdited, error) {
+	return a.editTodo(app, file, "足しました", func() (*status.TodoChange, error) { return status.AddTodo(file, at, place, text) })
 }
 
 // CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作る。
-func (a *App) CreateTodo(app, text string) (*TodoEdited, error) {
+func (a *App) CreateTodo(app string, text status.TodoText) (*TodoEdited, error) {
 	s, err := a.find(app)
 	if err != nil {
 		return nil, err
@@ -327,7 +327,7 @@ func (a *App) CreateTodo(app, text string) (*TodoEdited, error) {
 }
 
 // SetTodo は課題の文を書き換える。
-func (a *App) SetTodo(app, file string, ref status.TodoRef, text string) (*TodoEdited, error) {
+func (a *App) SetTodo(app, file string, ref status.TodoRef, text status.TodoText) (*TodoEdited, error) {
 	return a.editTodo(app, file, "書き換えました", func() (*status.TodoChange, error) { return status.SetTodo(file, ref, text) })
 }
 

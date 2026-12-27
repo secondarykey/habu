@@ -406,7 +406,7 @@ func TestEditTodo(t *testing.T) {
 		}
 		return
 	}
-	added, err := a.AddTodo(app, todo.File, 0, todo.Places[0], "足した")
+	added, err := a.AddTodo(app, todo.File, 0, todo.Sections[0], status.TodoText{Title: "足した"})
 	if err != nil || !slices.Equal(texts(added), []string{"やりかけ", "足した"}) {
 		t.Fatalf("%+v, %v", added, err)
 	}
@@ -416,7 +416,7 @@ func TestEditTodo(t *testing.T) {
 	if len(todo.Items) != 1 {
 		t.Error("画面に渡した結果を書き換えた")
 	}
-	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, "変えた")
+	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, status.TodoText{Title: "変えた"})
 	if err != nil || !slices.Equal(texts(set), []string{"変えた", "足した"}) {
 		t.Fatalf("%+v, %v", set, err)
 	}
@@ -438,14 +438,14 @@ func TestEditTodo(t *testing.T) {
 	if err := os.Remove(todo.File); err != nil {
 		t.Fatal(err)
 	}
-	made, err := a.CreateTodo(app, "初めの課題")
+	made, err := a.CreateTodo(app, status.TodoText{Title: "初めの課題", Detail: "詳しい話"})
 	if err != nil || !slices.Equal(texts(made), []string{"初めの課題"}) {
 		t.Fatalf("%+v, %v", made, err)
 	}
 	if back, err := a.UndoTodo(made.Undo); err != nil || len(back.App.Todos) != 0 {
 		t.Fatalf("%+v, %v", back, err)
 	}
-	if _, err := a.CreateTodo(app, "初めの課題"); err != nil {
+	if _, err := a.CreateTodo(app, status.TodoText{Title: "初めの課題", Detail: "詳しい話"}); err != nil {
 		t.Fatal(err)
 	}
 

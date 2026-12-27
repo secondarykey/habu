@@ -29,7 +29,10 @@ export type {
     SetupInfo,
     Todo,
     TodoLine,
+    TodoPlace,
     TodoRef,
+    TodoSourceText,
+    TodoText,
     VerSrc,
     Worktree
 } from "./models.js";
