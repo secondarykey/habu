@@ -77,7 +77,7 @@ nav .group { justify-content: flex-start; margin-top: 8px; padding: 3px 8px; fon
 /* 長いグループを送っていっても、どのグループの中かが分かるように、見出しを上に残す */
 nav .group { position: sticky; top: 0; z-index: 1; }
 nav .group:not(:hover, .on) { background: var(--side); }
-nav .app { scroll-margin-top: 32px; }
+nav .app { scroll-margin: 32px 0 4px; }
 nav .group svg { flex: none; fill: none; stroke: var(--sub); stroke-width: 1.5; }
 nav .group svg.open { transform: rotate(90deg); }
 nav .group .count, nav .group .marks { margin-left: auto; font-size: 12px; }
