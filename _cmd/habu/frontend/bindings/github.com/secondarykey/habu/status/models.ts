@@ -119,7 +119,7 @@ export interface Detail {
     "work": File[] | null;
 
     /**
-     * push すると出ていくもの
+     * 未push のもの
      */
     "push": File[] | null;
 
@@ -307,17 +307,17 @@ export enum Group {
     $zero = "",
 
     /**
-     * 手が途中: 🔧 の課題がある。または最近のもので、未コミット・取り込んでいない枝がある
+     * 作業途中: 🔧 の課題がある。または最近のもので、未コミット・取り込んでいない枝がある
      */
     Doing = "doing",
 
     /**
-     * push するだけ: 途中のものは無く、origin に無いコミットがある
+     * push 待ち: 途中のものは無く、origin に無いコミットがある
      */
     Push = "push",
 
     /**
-     * 置きっぱなし: StaleDays 日より長く動いていないのに、未コミット・未push・取り込んでいない枝がある
+     * 放置中: StaleDays 日より長く動いていないのに、未コミット・未push・取り込んでいない枝がある
      */
     Stale = "stale",
 

@@ -198,10 +198,10 @@ func printStatus(w io.Writer, r *status.Report, all bool) {
 		g    status.Group
 		name string
 	}{
-		{status.Error, "調べられなかった"},
-		{status.Doing, "手が途中"},
-		{status.Push, "push するだけ"},
-		{status.Stale, fmt.Sprintf("置きっぱなし(%d 日より長く動いていない)", status.StaleDays)},
+		{status.Error, "調査失敗"},
+		{status.Doing, "作業途中"},
+		{status.Push, "push 待ち"},
+		{status.Stale, fmt.Sprintf("放置中(%d 日より長く動いていない)", status.StaleDays)},
 	}
 	if all {
 		groups = append(groups, []struct {
@@ -231,7 +231,7 @@ func printStatus(w io.Writer, r *status.Report, all bool) {
 		fmt.Fprint(w, "作業中のものはありません\n\n")
 	}
 	if len(r.Found) > 0 && !all {
-		fmt.Fprintf(w, "まだ登録していない(%d)\n", len(r.Found))
+		fmt.Fprintf(w, "未登録のリポジトリ(%d)\n", len(r.Found))
 		for _, f := range r.Found {
 			fmt.Fprintf(w, "  %s\n", f.Dir)
 		}

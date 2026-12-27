@@ -23,7 +23,7 @@ type Detail struct {
 	App    *AppStatus `json:"app"` // 調べ直した状態
 	Graph  *Graph     `json:"graph"`
 	Work   []File     `json:"work"`   // 未コミット
-	Push   []File     `json:"push"`   // push すると出ていくもの
+	Push   []File     `json:"push"`   // 未push のもの
 	Pushes bool       `json:"pushes"` // origin に無いコミットがある(差し引きで Push が空でも true)
 }
 
@@ -294,7 +294,7 @@ func parentOf(dir, hash string) (string, error) {
 // どことどこの差か
 const (
 	FromWork = "work" // 未コミット
-	FromPush = "push" // push すると出ていくもの。ほかはコミットのハッシュ
+	FromPush = "push" // 未push のもの。ほかはコミットのハッシュ
 )
 
 // FileDiff は1つのファイルの差を返す。source は FromWork・FromPush・コミットのハッシュ。

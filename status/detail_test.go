@@ -254,7 +254,7 @@ func TestDetailFiles(t *testing.T) {
 		return File{}
 	}
 	if !d.Pushes || len(d.Push) != 5 {
-		t.Errorf("push すると出ていくもの: %+v", d.Push)
+		t.Errorf("未push のもの: %+v", d.Push)
 	}
 	if f := find(d.Push, "日本語 名前.txt"); f.Status != "A" || f.Add != 2 {
 		t.Errorf("%+v", f)

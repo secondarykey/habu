@@ -36,7 +36,7 @@ export const shortName = (a: AppStatus) => (a.name.startsWith(a.category + "/") 
 
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
-/** 手が途中のアプリに、何が残っているか */
+/** 作業途中のアプリに、何が残っているか */
 export function remains(a: AppStatus): Remain[] {
   const out: Remain[] = [];
   const todos = doingTodos(a);

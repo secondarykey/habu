@@ -16,16 +16,16 @@ import (
 	"github.com/secondarykey/habu/lang"
 )
 
-// StaleDays 日より長く動いていないアプリの未コミット・未push は、作業中ではなく「置きっぱなし」とみなす。
+// StaleDays 日より長く動いていないアプリの未コミット・未push は、作業中ではなく「放置中」とみなす。
 const StaleDays = 30
 
 // Group はアプリの分け方。
 type Group string
 
 const (
-	Doing Group = "doing" // 手が途中: 🔧 の課題がある。または最近のもので、未コミット・取り込んでいない枝がある
-	Push  Group = "push"  // push するだけ: 途中のものは無く、origin に無いコミットがある
-	Stale Group = "stale" // 置きっぱなし: StaleDays 日より長く動いていないのに、未コミット・未push・取り込んでいない枝がある
+	Doing Group = "doing" // 作業途中: 🔧 の課題がある。または最近のもので、未コミット・取り込んでいない枝がある
+	Push  Group = "push"  // push 待ち: 途中のものは無く、origin に無いコミットがある
+	Stale Group = "stale" // 放置中: StaleDays 日より長く動いていないのに、未コミット・未push・取り込んでいない枝がある
 	Clean Group = "clean" // 残っているものは無い
 	NoGit Group = "noGit" // Git で管理していない
 	Error Group = "error" // フォルダが見つからないか、Git の状態を調べられなかった(理由は AppStatus.Error)

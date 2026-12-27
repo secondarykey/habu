@@ -232,7 +232,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             </Fold>
           )}
           {g && detail?.pushes && (
-            <Fold title={t.wouldPush} tone="push" summary={<span>{push.length ? total(push) : t.noFileDiff}</span>}>
+            <Fold title={t.unpushed} tone="push" summary={<span>{push.length ? total(push) : t.noFileDiff}</span>}>
               {push.length > 0 && <Files app={app.name} source="push" files={push} version={version} />}
             </Fold>
           )}

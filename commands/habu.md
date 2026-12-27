@@ -4,7 +4,7 @@ description: 登録した全アプリの今の状態を調べて、気にすべ�
 
 まず `habu-cli rules` で全体の決まりを読み、それに従う。
 
-1. `habu-cli status --json` で全アプリの状態を調べる(`group` は `doing` 手が途中・`push` push するだけ・`stale` 置きっぱなし・`clean` 残り無し・`noGit` Git 管理外・`error` 調べられない)
+1. `habu-cli status --json` で全アプリの状態を調べる(`group` は `doing` 作業途中・`push` push 待ち・`stale` 放置中・`clean` 残り無し・`noGit` Git 管理外・`error` 調査失敗)
 2. 次を短くまとめて報告する
    - 未コミットの変更・未push のコミットが多いアプリ(放っておくと消えやすい順に)
    - Git 管理外 / GitHub に無いアプリのうち、最近動いているもの

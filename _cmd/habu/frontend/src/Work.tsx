@@ -160,7 +160,7 @@ export function Name({ app }: { app: AppStatus }) {
   return <><small className="of">{app.category}/</small>{shortName(app)}</>;
 }
 
-/** 置きっぱなしのアプリに残っているもの。一番多い種類が分かればよいので、数だけ出す */
+/** 放置中のアプリに残っているもの。一番多い種類が分かればよいので、数だけ出す */
 function Left({ app }: { app: AppStatus }) {
   const inTrees = worktrees(app).reduce((n, w) => n + w.changes, 0);
   const loose = worktrees(app).reduce((n, w) => n + w.looseCommits, 0);
