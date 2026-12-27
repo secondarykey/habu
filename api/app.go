@@ -1,0 +1,381 @@
+// Package api は habu の画面(_cmd/habu)が呼ぶ処理。Wails には依存しない。
+//
+// 状態を調べるのは status パッケージで、`go run . status --json` と同じ結果をそのまま画面に渡す。
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/secondarykey/habu/status"
+)
+
+// Options は App の動かし方。空の項目は既定のものになる。
+type Options struct {
+	Data         string                 // データ(projects.json・INBOX.md)のフォルダ(既定: status.DefaultData)
+	Version      string                 // 画面に出す版
+	Open         func(string) error     // URL かフォルダを、OS で関連付けられたもので開く
+	Terminal     func(dir string) error // フォルダでターミナルを開く。無ければ画面にボタンを出さない
+	TerminalName string                 // ターミナルの名前(Git Bash など)
+	Cache        string                 // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
+}
+
+// App は画面から呼ばれる。
+type App struct {
+	opt Options
+
+	mu     sync.Mutex
+	report *status.Report
+	edits  int // 登録か INBOX.md を書き換えた回数
+
+	scan sync.Mutex // 同時に2つ調べない
+	edit sync.Mutex // 登録を同時に2つ書き換えない
+}
+
+// State は画面を開いたときに要るもの。
+type State struct {
+	Version  string         `json:"version"`
+	Terminal string         `json:"terminal"` // ターミナルを開くボタンの名前。開けなければ空
+	Report   *status.Report `json:"report"`   // 前に調べた結果。無ければ null
+}
+
+// cached は前に調べた結果。Data が違えば使わない。
+type cached struct {
+	Data   string         `json:"data"`
+	Report *status.Report `json:"report"`
+}
+
+// New は App を作る。前に調べた結果があれば読んでおく(調べ直すのに 10 秒ほどかかるので、先にそれを出す)。
+func New(opt Options) (_ *App, err error) {
+	if opt.Data == "" {
+		opt.Data, err = status.DefaultData()
+	} else {
+		opt.Data, err = filepath.Abs(opt.Data)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if opt.Cache == "" {
+		d, err := os.UserCacheDir()
+		if err != nil {
+			return nil, err
+		}
+		opt.Cache = filepath.Join(d, "habu")
+	}
+	a := &App{opt: opt}
+	var c cached
+	if readJSON(a.cacheFile(), &c) == nil && c.Data == opt.Data {
+		a.report = c.Report
+	}
+	return a, nil
+}
+
+func (a *App) cacheFile() string { return filepath.Join(a.opt.Cache, "report.json") }
+
+// State は今分かっていることを、調べ直さずに返す。
+func (a *App) State() State {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return State{Version: a.opt.Version, Terminal: a.opt.TerminalName, Report: a.report}
+}
+
+// Refresh は全アプリを調べ直す。
+func (a *App) Refresh() (*status.Report, error) {
+	a.scan.Lock()
+	defer a.scan.Unlock()
+	a.mu.Lock()
+	edits := a.edits
+	a.mu.Unlock()
+	apps, err := status.Load(a.opt.Data)
+	if err != nil {
+		return nil, err
+	}
+	r := status.NewReport(a.opt.Data, apps)
+	r.Found = status.Unregistered(apps)
+	a.mu.Lock()
+	current := a.edits == edits // 調べている間に登録が変わったら、前の登録の結果なので使わない
+	if current {
+		a.report = r
+	}
+	a.mu.Unlock()
+	if !current {
+		return r, nil
+	}
+	// 次に開いたときに先に出すためのもの。書けなくても今の表示には困らない
+	_ = writeJSON(a.cacheFile(), cached{Data: a.opt.Data, Report: r})
+	return r, nil
+}
+
+// Inspect は選んだフォルダと、その中で登録できるフォルダを調べる。
+func (a *App) Inspect(dir string) (*status.Folder, error) {
+	return status.InspectFolder(a.opt.Data, dir)
+}
+
+// AddProjects はプロジェクトを登録し、登録した形で返す。Git などの状態は調べない(Refresh で調べる)。
+func (a *App) AddProjects(ps []status.Project) (added []status.Project, err error) {
+	err = a.editProjects(func(data string) error {
+		added, err = status.AddProjects(data, ps)
+		return err
+	})
+	return added, err
+}
+
+// Edited は EditProject の結果。
+type Edited struct {
+	Name   string         `json:"name"`   // 変えたあとの AppStatus.Name
+	Report *status.Report `json:"report"` // 前に調べた結果の、登録してあることだけを変えたもの
+}
+
+// EditProject は app の登録を next に変える。
+func (a *App) EditProject(app string, next status.Project) (*Edited, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	var p status.Project
+	err = a.editProjects(func(data string) error {
+		p, err = status.EditProject(data, s.Name, s.Dir, next)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	r := a.replace(s.Dir, func(x status.AppStatus) *status.AppStatus {
+		x.Name, x.Category, x.Dir = p.ID(), p.Cat, p.Dir
+		x.State, x.Summary, x.Release, x.Memo = p.State, p.Summary, p.Release, p.Memo
+		return &x
+	})
+	return &Edited{Name: p.ID(), Report: r}, nil
+}
+
+// RemoveProject は app の登録を外し、前に調べた結果からも除いて返す。フォルダには触らない。
+func (a *App) RemoveProject(app string) (*status.Report, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.editProjects(func(data string) error { return status.RemoveProject(data, s.Name, s.Dir) }); err != nil {
+		return nil, err
+	}
+	return a.replace(s.Dir, func(status.AppStatus) *status.AppStatus { return nil }), nil
+}
+
+// replace は前に調べた結果の、フォルダが dir のアプリを change の返すものに替える(nil なら除く)。
+// 画面に渡した Report は書き換えず、写しを作る。
+func (a *App) replace(dir string, change func(status.AppStatus) *status.AppStatus) *status.Report {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.report == nil {
+		return nil
+	}
+	r := *a.report
+	r.Apps = []*status.AppStatus{}
+	for _, x := range a.report.Apps {
+		if x.Dir == dir {
+			x = change(*x)
+		}
+		if x != nil {
+			r.Apps = append(r.Apps, x)
+		}
+	}
+	a.report = &r
+	return a.report
+}
+
+func (a *App) editProjects(edit func(data string) error) error {
+	a.edit.Lock()
+	defer a.edit.Unlock()
+	if err := edit(a.opt.Data); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.edits++
+	a.mu.Unlock()
+	return nil
+}
+
+// AddInbox は INBOX.md にメモを1つ足し、足したあとのメモを全部返す。
+func (a *App) AddInbox(text string) ([]string, error) {
+	a.edit.Lock()
+	defer a.edit.Unlock()
+	if err := status.AddInbox(a.opt.Data, text); err != nil {
+		return nil, err
+	}
+	inbox := status.InboxOf(a.opt.Data)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.edits++ // 調べている途中のものには、このメモが入っていない
+	if a.report != nil {
+		r := *a.report
+		r.Inbox = inbox
+		a.report = &r
+	}
+	return inbox, nil
+}
+
+// OpenInbox は INBOX.md を、関連付けられたアプリで開く。
+func (a *App) OpenInbox() error {
+	return a.opt.Open(filepath.Join(a.opt.Data, status.InboxFile))
+}
+
+// OpenTodo は app の TODO.md(Todo.File)を、関連付けられたアプリで開く。
+func (a *App) OpenTodo(app, file string) error {
+	s, err := a.find(app)
+	if err != nil {
+		return err
+	}
+	for _, t := range s.Todos {
+		if t.File == file {
+			return a.opt.Open(file)
+		}
+	}
+	return fmt.Errorf("%s の TODO.md ではありません: %s", app, file)
+}
+
+// OpenData はデータのフォルダを開く。projects.json が読めなくなったときに、控えから戻せるように。
+func (a *App) OpenData() error {
+	return a.opt.Open(a.opt.Data)
+}
+
+// 開く先
+const (
+	OpenClaude   = "claude"   // Claude のデスクトップアプリの Code で、そのフォルダの新しいセッションを開く
+	OpenCode     = "code"     // VS Code
+	OpenFolder   = "folder"   // エクスプローラー
+	OpenGitHub   = "github"   // GitHub のページ
+	OpenTerminal = "terminal" // Options.Terminal
+)
+
+// find は調べた結果から app(AppStatus.Name)を探す。画面から受け取るのは名前だけで、フォルダは受け取らない。
+func (a *App) find(app string) (*status.AppStatus, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.report != nil {
+		for _, s := range a.report.Apps {
+			if s.Name == app {
+				return s, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("アプリが見つかりません: %s", app)
+}
+
+// Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。Git の状態も調べ直し、一覧のほうにも入れる。
+func (a *App) Detail(app string) (*status.Detail, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	d, err := status.NewDetail(s)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	// 画面に渡した Report を書き換えないように、写しの1つだけを入れ替える。調べている間に全体を調べ直していたら何もしない
+	if a.report != nil {
+		r := *a.report
+		r.Apps = append([]*status.AppStatus{}, r.Apps...)
+		for i, x := range r.Apps {
+			if x == s {
+				r.Apps[i] = d.App
+				a.report = &r
+			}
+		}
+	}
+	return d, nil
+}
+
+// Fetch は origin の情報を取り直してから、Detail と同じものを返す。
+func (a *App) Fetch(app string) (*status.Detail, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	if err := status.Fetch(s.Dir); err != nil {
+		return nil, err
+	}
+	return a.Detail(app)
+}
+
+// Commit は1つのコミットの中身を返す。
+func (a *App) Commit(app, hash string) (*status.CommitDetail, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	return status.ShowCommit(s.Dir, hash)
+}
+
+// Diff は1つのファイルの差を返す。source は status.FromWork・status.FromPush・コミットのハッシュ。
+func (a *App) Diff(app, source string, file status.File) (*status.Diff, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	return status.FileDiff(s.Dir, source, file)
+}
+
+// Open は app を where で開く。
+func (a *App) Open(app, where string) error {
+	s, err := a.find(app)
+	if err != nil {
+		return err
+	}
+	if where == OpenTerminal && a.opt.Terminal != nil {
+		return a.opt.Terminal(s.Dir)
+	}
+	t, err := target(s, where)
+	if err != nil {
+		return err
+	}
+	return a.opt.Open(t)
+}
+
+func target(s *status.AppStatus, where string) (string, error) {
+	switch where {
+	case OpenClaude:
+		// https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link
+		return "claude://code/new?folder=" + strings.ReplaceAll(url.QueryEscape(s.Dir), "+", "%20"), nil
+	case OpenCode:
+		u := url.URL{Scheme: "vscode", Host: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(s.Dir), "/")}
+		return u.String(), nil
+	case OpenFolder:
+		return s.Dir, nil
+	case OpenGitHub:
+		if s.Git == nil || s.Git.GitHub == "" {
+			return "", fmt.Errorf("%s は GitHub にありません", s.Name)
+		}
+		return "https://github.com/" + s.Git.GitHub, nil
+	}
+	return "", fmt.Errorf("知らない開き方です: %s", where)
+}
+
+func readJSON(file string, v any) error {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
+
+// writeJSON は途中で止まっても壊れたファイルを残さないように、別名で書いてから置き換える。
+func writeJSON(file string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
+}

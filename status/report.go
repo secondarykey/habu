@@ -1,0 +1,446 @@
+package status
+
+// 「今どうなっているか」を、画面や AI が読む形(JSON)にまとめる。
+// Load で調べたことに、変更したファイル・取り込んでいない枝・worktree・origin との差を足す。
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// StaleDays 日より長く動いていないアプリの未コミット・未push は、作業中ではなく「置きっぱなし」とみなす。
+const StaleDays = 30
+
+// Group はアプリの分け方。
+type Group string
+
+const (
+	Doing Group = "doing" // 手が途中: 🔧 の課題がある。または最近のもので、未コミット・取り込んでいない枝がある
+	Push  Group = "push"  // push するだけ: 途中のものは無く、origin に無いコミットがある
+	Stale Group = "stale" // 置きっぱなし: StaleDays 日より長く動いていないのに、未コミット・未push・取り込んでいない枝がある
+	Clean Group = "clean" // 残っているものは無い
+	NoGit Group = "noGit" // Git で管理していない
+	Error Group = "error" // フォルダが見つからないか、Git の状態を調べられなかった(理由は AppStatus.Error)
+)
+
+// Report は画面と `go run . status --json` に出すもの。
+type Report struct {
+	Generated time.Time    `json:"generated"`
+	Apps      []*AppStatus `json:"apps"`  // Load と同じ並び
+	Inbox     []string     `json:"inbox"` // INBOX.md の、どのアプリか決まっていないメモ
+	Found     []Found      `json:"found"` // まだ登録していないリポジトリ(Unregistered)
+}
+
+// AppStatus は1アプリ分。
+type AppStatus struct {
+	Name         string     `json:"name"`     // グループ込みの名前(Apps/shop)
+	Category     string     `json:"category"` // グループ
+	Dir          string     `json:"dir"`
+	Group        Group      `json:"group"`
+	State        string     `json:"state"`   // 人が書いた状態
+	Summary      string     `json:"summary"` // 同じく概要
+	Release      string     `json:"release"` // 同じく公開先
+	Memo         string     `json:"memo"`    // 同じくメモ
+	Tech         []string   `json:"tech"`    // 使っている技術
+	Setup        *SetupInfo `json:"setup"`   // 版・ビルド・.github。フォルダが見つからなければ中は空
+	Agents       int        `json:"agents"`  // ルートの AGENTS.md のバイト数。無ければ -1
+	LastActivity *time.Time `json:"lastActivity"`
+	Git          *GitStatus `json:"git"` // Git で管理していなければ null
+	Todos        []Todo     `json:"todos"`
+	Error        string     `json:"error,omitempty"`
+}
+
+// GitStatus は今チェックアウトしているブランチから見た状態。
+type GitStatus struct {
+	Branch     string     `json:"branch"`  // ブランチに居なければ空
+	Remote     string     `json:"remote"`  // origin の URL。無ければ空
+	Remotes    []Remote   `json:"remotes"` // すべてのリモート。origin があれば先頭
+	GitHub     string     `json:"github"`
+	LastCommit *Commit    `json:"lastCommit"`
+	FetchedAt  *time.Time `json:"fetchedAt"` // origin の情報を最後に取得した時刻。記録が無ければ null
+	Unpushed   *int       `json:"unpushed"`  // origin のどのブランチにも無いコミットの数。リモートが無ければ null
+	Upstream   string     `json:"upstream"`  // Ahead・Behind の比べる相手。無ければ空
+	Ahead      int        `json:"ahead"`
+	Behind     int        `json:"behind"`
+	Changes    []Change   `json:"changes"`   // 未コミットの変更
+	Unmerged   []Branch   `json:"unmerged"`  // 今のブランチにも origin の既定のブランチにも入っていないコミットを持つ、ほかのブランチ
+	Worktrees  []Worktree `json:"worktrees"` // このフォルダのほかの作業ツリー
+}
+
+type Commit struct {
+	Hash    string    `json:"hash"`
+	Time    time.Time `json:"time"`
+	Subject string    `json:"subject"`
+}
+
+// Change は未コミットの変更1つ。Status は git status --porcelain の2文字(" M"・"??" など)。
+type Change struct {
+	Status string `json:"status"`
+	Path   string `json:"path"`
+}
+
+type Branch struct {
+	Name    string `json:"name"`
+	Commits int    `json:"commits"` // 入っていないコミットの数(マージと、同じ中身で入っているものは除く)
+	Last    Commit `json:"last"`
+}
+
+type Worktree struct {
+	Path         string `json:"path"`
+	Branch       string `json:"branch"` // ブランチに居なければ空
+	Head         string `json:"head"`
+	Missing      bool   `json:"missing"`      // フォルダがもう無い(git worktree prune で片付く)
+	Changes      int    `json:"changes"`      // 未コミットの変更の数
+	LooseCommits int    `json:"looseCommits"` // どのブランチからも辿れないコミットの数。worktree を消すと失われる
+}
+
+// Todo は TODO.md 1つ分の、終わっていない課題。
+type Todo struct {
+	Label string     `json:"label"` // /do で指すときの名前(Projects/builder/log など)
+	File  string     `json:"file"`
+	Free  bool       `json:"free"` // 自由形式で項目を拾えない。File を直接読む
+	Items []TodoLine `json:"items"`
+}
+
+type TodoLine struct {
+	Number int    `json:"number"` // /do アプリ 番号 の番号
+	Doing  bool   `json:"doing"`  // 🔧 作業中
+	Mark   string `json:"mark"`
+	Text   string `json:"text"`
+}
+
+// NewReport は Load で得た apps から Report を作る。data は INBOX.md のあるフォルダ。Found は呼ぶ側で入れる。
+func NewReport(data string, apps []*App) *Report {
+	return newReport(data, apps, time.Now())
+}
+
+func newReport(data string, apps []*App, now time.Time) *Report {
+	r := &Report{Generated: now.Truncate(time.Second), Apps: []*AppStatus{}, Inbox: InboxOf(data), Found: []Found{}}
+	type job struct {
+		app *App
+		out *AppStatus
+	}
+	var jobs []job
+	for _, a := range apps {
+		s := &AppStatus{Name: a.Name, Category: a.Cat, Dir: a.Dir, State: a.State, Summary: a.Summary,
+			Release: a.Release, Memo: a.Memo, Agents: a.Agents, Todos: todosOf(a)}
+		r.Apps = append(r.Apps, s)
+		jobs = append(jobs, job{a, s})
+	}
+	each(jobs, func(j job) {
+		j.out.scanWork(j.app, now)
+		if j.app.Setup == nil {
+			j.app.scanSetup()
+		}
+		j.out.Tech, j.out.Setup = j.app.Tech, j.app.Setup
+	})
+	return r
+}
+
+// InboxOf は、データのフォルダ data の INBOX.md のメモ。無ければ空。
+func InboxOf(data string) []string {
+	out := []string{}
+	for _, x := range Inbox(filepath.Join(data, InboxFile)) {
+		out = append(out, CleanText(x))
+	}
+	return out
+}
+
+func todosOf(a *App) []Todo {
+	out := []Todo{}
+	for _, t := range a.Todos {
+		x := Todo{Label: t.Label, File: t.File, Free: t.Kind == "free", Items: []TodoLine{}}
+		for i, it := range t.Items {
+			x.Items = append(x.Items, TodoLine{Number: i + 1, Doing: it.Mark == "🔧", Mark: it.Mark, Text: CleanText(it.Text)})
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// DoingItems は 🔧 作業中の課題。
+func (s *AppStatus) DoingItems() (out []TodoLine) {
+	for _, t := range s.Todos {
+		for _, it := range t.Items {
+			if it.Doing {
+				out = append(out, it)
+			}
+		}
+	}
+	return
+}
+
+func (s *AppStatus) scanWork(a *App, now time.Time) {
+	var last time.Time
+	touch := func(t time.Time) {
+		if t.After(last) {
+			last = t
+		}
+	}
+	if a.Missing {
+		s.Group, s.Error = Error, "フォルダが見つかりません: "+a.Dir
+		return
+	}
+	if a.Git {
+		g, err := gitStatus(a, touch)
+		if err != nil {
+			// 調べられなかったものを「変更なし」に見せない
+			s.Group, s.Error = Error, err.Error()
+			return
+		}
+		s.Git = g
+	} else if t, err := time.ParseInLocation("2006-01-02", a.Last, time.Local); err == nil {
+		touch(t)
+	}
+	if !last.IsZero() {
+		last = last.Local()
+		s.LastActivity = &last
+	}
+	s.Group = s.group(now)
+}
+
+func (s *AppStatus) group(now time.Time) Group {
+	if len(s.DoingItems()) > 0 {
+		return Doing
+	}
+	g := s.Git
+	if g == nil {
+		return NoGit
+	}
+	half := len(g.Changes) > 0 || len(g.Unmerged) > 0
+	for _, w := range g.Worktrees {
+		half = half || w.Changes > 0 || w.LooseCommits > 0
+	}
+	unpushed := g.Unpushed != nil && *g.Unpushed > 0
+	recent := s.LastActivity != nil && now.Sub(*s.LastActivity) <= StaleDays*24*time.Hour
+	switch {
+	case !half && !unpushed:
+		return Clean
+	case !recent:
+		return Stale
+	case half:
+		return Doing
+	}
+	return Push
+}
+
+// gitStatus は a のリポジトリを詳しく調べる。touch には、最後に動いた時刻の候補を渡す。
+func gitStatus(a *App, touch func(time.Time)) (*GitStatus, error) {
+	dir := a.Dir
+	g := &GitStatus{Remote: a.Remote, Remotes: a.Remotes, GitHub: a.GitHub, Changes: []Change{}, Unmerged: []Branch{}, Worktrees: []Worktree{}}
+	changes, err := changesOf(dir, touch)
+	if err != nil {
+		return nil, err
+	}
+	g.Changes = changes
+	g.Branch, _ = git(dir, "symbolic-ref", "--short", "-q", "HEAD")
+	if fi, err := os.Stat(filepath.Join(dir, ".git", "FETCH_HEAD")); err == nil {
+		t := fi.ModTime().Truncate(time.Second)
+		g.FetchedAt = &t
+	}
+	if _, err := git(dir, "rev-parse", "--verify", "-q", "HEAD^{commit}"); err != nil {
+		return g, nil // まだコミットが1つも無い
+	}
+	s, err := gitRaw(dir, "log", "-1", "--format=%h%x00%ct%x00%s")
+	if err != nil {
+		return nil, err
+	}
+	c := parseCommit(strings.TrimSpace(s))
+	g.LastCommit = &c
+	touch(c.Time)
+
+	if g.Remote != "" {
+		n, err := countCommits(dir, "HEAD", "--not", "--remotes=origin")
+		if err != nil {
+			return nil, err
+		}
+		g.Unpushed = &n
+		g.Upstream = upstreamOf(dir, g.Branch)
+		if g.Upstream != "" {
+			if s, err := git(dir, "rev-list", "--left-right", "--count", g.Upstream+"...HEAD"); err == nil {
+				fmt.Sscan(s, &g.Behind, &g.Ahead)
+			}
+		}
+	}
+	if err := g.scanBranches(dir, touch); err != nil {
+		return nil, err
+	}
+	return g, g.scanWorktrees(dir, touch)
+}
+
+// upstreamOf は比べる相手。追跡ブランチ → origin の同じ名前 → origin の既定のブランチの順に、あるものを使う。
+func upstreamOf(dir, branch string) string {
+	if u, err := git(dir, "rev-parse", "--abbrev-ref", "@{u}"); err == nil && u != "" {
+		return u
+	}
+	if branch != "" && refExists(dir, "refs/remotes/origin/"+branch) {
+		return "origin/" + branch
+	}
+	return defaultBranch(dir)
+}
+
+// defaultBranch は origin の既定のブランチ。分からなければ空。
+func defaultBranch(dir string) string {
+	if u, err := git(dir, "rev-parse", "--abbrev-ref", "origin/HEAD"); err == nil && u != "origin/HEAD" {
+		return u
+	}
+	for _, b := range []string{"main", "master"} {
+		if refExists(dir, "refs/remotes/origin/"+b) {
+			return "origin/" + b
+		}
+	}
+	return ""
+}
+
+func refExists(dir, ref string) bool {
+	_, err := git(dir, "rev-parse", "--verify", "-q", ref+"^{commit}")
+	return err == nil
+}
+
+// scanBranches は、今のブランチに取り込んでいない手元のブランチを、新しい順に g に入れる。
+func (g *GitStatus) scanBranches(dir string, touch func(time.Time)) error {
+	s, err := gitRaw(dir, "for-each-ref", "--no-merged=HEAD", "--sort=-committerdate",
+		"--format=%(refname:short)%00%(objectname:short)%00%(committerdate:unix)%00%(subject)", "refs/heads")
+	if err != nil {
+		return err
+	}
+	base := defaultBranch(dir)
+	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
+		name, rest, ok := strings.Cut(l, "\x00")
+		if !ok || name == g.Branch {
+			continue
+		}
+		// --cherry-pick: 同じ変更がリベースなどで別のコミットとして入っていれば、取り込んだとみなす
+		args := []string{"--cherry-pick", "--right-only", "--no-merges", "HEAD...refs/heads/" + name}
+		if base != "" {
+			args = append(args, "^refs/remotes/"+base)
+		}
+		n, err := countCommits(dir, args...)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			b := Branch{Name: name, Commits: n, Last: parseCommit(rest)}
+			touch(b.Last.Time)
+			g.Unmerged = append(g.Unmerged, b)
+		}
+	}
+	return nil
+}
+
+// scanWorktrees は dir 以外の作業ツリーを g に入れる。
+func (g *GitStatus) scanWorktrees(dir string, touch func(time.Time)) error {
+	s, err := gitRaw(dir, "worktree", "list", "--porcelain")
+	if err != nil {
+		return err
+	}
+	self, _ := os.Stat(dir)
+	for _, block := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n\n") {
+		var w Worktree
+		bare := false
+		for _, l := range strings.Split(block, "\n") {
+			k, v, _ := strings.Cut(l, " ")
+			switch k {
+			case "worktree":
+				w.Path = filepath.FromSlash(v)
+			case "HEAD":
+				w.Head = v[:min(len(v), 7)]
+			case "branch":
+				w.Branch = strings.TrimPrefix(v, "refs/heads/")
+			case "bare":
+				bare = true
+			}
+		}
+		if w.Path == "" || bare {
+			continue
+		}
+		fi, err := os.Stat(w.Path)
+		if err == nil && os.SameFile(self, fi) {
+			continue
+		}
+		// .git の無いフォルダで git を動かすと、外側のリポジトリの状態が返ってくるので、無いものとして扱う
+		if w.Missing = err != nil || !isRepo(w.Path); !w.Missing {
+			ch, err := changesOf(w.Path, touch)
+			if err != nil {
+				return err
+			}
+			w.Changes = len(ch)
+		}
+		if w.Branch == "" && w.Head != "" {
+			if w.LooseCommits, err = countCommits(dir, w.Head, "--not", "--branches", "--remotes", "--tags"); err != nil {
+				return err
+			}
+		}
+		g.Worktrees = append(g.Worktrees, w)
+	}
+	sort.SliceStable(g.Worktrees, func(i, j int) bool { return g.Worktrees[i].Path < g.Worktrees[j].Path })
+	return nil
+}
+
+// changesOf は未コミットの変更を返し、変わったファイルの更新時刻を touch に渡す。
+//
+// TODO.md の時刻は渡さない。habu から全アプリの TODO.md へ課題を足すことがあり、
+// それだけで長く触っていないアプリが作業中に見えてしまうため。
+func changesOf(dir string, touch func(time.Time)) ([]Change, error) {
+	s, err := gitRaw(dir, "status", "--porcelain", "-z")
+	if err != nil {
+		return nil, err
+	}
+	out := []Change{}
+	fields := strings.Split(s, "\x00")
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		if len(f) < 4 {
+			continue
+		}
+		c := Change{Status: f[:2], Path: f[3:]}
+		out = append(out, c)
+		if strings.ContainsAny(c.Status, "RC") {
+			i++ // 名前を変えたものは、次に元の名前が続く
+		}
+		if strings.EqualFold(filepath.Base(c.Path), "TODO.md") {
+			continue
+		}
+		if fi, err := os.Stat(filepath.Join(dir, filepath.FromSlash(c.Path))); err == nil {
+			touch(fi.ModTime().Truncate(time.Second))
+		}
+	}
+	return out, nil
+}
+
+func countCommits(dir string, args ...string) (int, error) {
+	s, err := gitRaw(dir, append([]string{"rev-list", "--count"}, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(s))
+}
+
+// parseCommit は「ハッシュ NUL 時刻(unix) NUL 件名」を読む。
+func parseCommit(s string) Commit {
+	f := strings.SplitN(s, "\x00", 3)
+	for len(f) < 3 {
+		f = append(f, "")
+	}
+	sec, _ := strconv.ParseInt(f[1], 10, 64)
+	return Commit{Hash: f[0], Time: time.Unix(sec, 0), Subject: f[2]}
+}
+
+// gitRaw は git と違い、出力をそのまま返し、失敗したときは git の言い分をエラーに入れる。
+func gitRaw(dir string, args ...string) (string, error) {
+	b, err := gitCommand(append([]string{"--no-optional-locks", "-C", dir}, args...)...).Output()
+	if err != nil {
+		msg := err.Error()
+		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+			msg = strings.TrimSpace(string(ee.Stderr))
+		}
+		return "", fmt.Errorf("git %s: %s", args[0], msg)
+	}
+	return string(b), nil
+}

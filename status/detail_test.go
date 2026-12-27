@@ -1,0 +1,279 @@
+package status
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// draw はグラフを1行ずつの文字にする。[+3] はまとめた点、* は origin に無い点。
+func draw(g *Graph) (out []string) {
+	for _, l := range g.Lanes {
+		s := l.Kind + " " + l.Name
+		if l.From >= 0 {
+			s += fmt.Sprintf(" <%d", l.From)
+		}
+		s += ":"
+		for _, n := range l.Nodes {
+			x := ""
+			if n.Fold {
+				x = fmt.Sprintf("[+%d]", n.Commits)
+			} else {
+				x = n.Commit.Subject
+				if n.Commits > 1 {
+					x += fmt.Sprintf("(%d)", n.Commits)
+				}
+			}
+			if n.Local {
+				x += "*"
+			}
+			if len(n.Refs) > 0 {
+				x += "{" + strings.Join(n.Refs, " ") + "}"
+			}
+			s += " " + x
+		}
+		out = append(out, s)
+	}
+	return
+}
+
+func commits(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		gitAt(t, dir, 1, "commit", "-q", "--allow-empty", "-m", n)
+	}
+}
+
+// origin のあるリポジトリ。main に m1〜m3 があり、push 済み。
+func newRepo(t *testing.T) string {
+	t.Helper()
+	base := t.TempDir()
+	origin, dir := filepath.Join(base, "origin.git"), filepath.Join(base, "app")
+	gitAt(t, base, 1, "init", "-q", "--bare", "-b", "main", origin)
+	gitAt(t, base, 1, "init", "-q", "-b", "main", dir)
+	gitAt(t, dir, 1, "config", "core.autocrlf", "false")
+	write(t, filepath.Join(dir, "a.txt"), "1\n2\n3\n")
+	gitAt(t, dir, 1, "add", ".")
+	commits(t, dir, "m1", "m2", "m3")
+	gitAt(t, dir, 1, "remote", "add", "origin", origin)
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	return dir
+}
+
+func detail(t *testing.T, dir string) *Detail {
+	t.Helper()
+	d, err := NewDetail(&AppStatus{Name: "app", Dir: dir, Todos: []Todo{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.App.Error != "" {
+		t.Fatal(d.App.Error)
+	}
+	return d
+}
+
+func wantGraph(t *testing.T, d *Detail, want ...string) {
+	t.Helper()
+	if got := draw(d.Graph); !reflect.DeepEqual(got, want) {
+		t.Errorf("グラフ:\n%s\nほしいもの:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// 今のブランチの、origin に無い点の合計は、未push の数と同じ
+	n := 0
+	for _, x := range d.Graph.Lanes[0].Nodes {
+		if x.Local {
+			n += x.Commits
+		}
+	}
+	if u := d.App.Git.Unpushed; u != nil && *u != n {
+		t.Errorf("グラフの合計 %d、未push %d", n, *u)
+	}
+}
+
+func TestGraph(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 1, "tag", "v1")
+	wantGraph(t, detail(t, dir), "head main: m1 m2 m3{origin/main v1}")
+
+	// push していないコミット。取り込んだブランチはマージの点に数える
+	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
+	commits(t, dir, "f1", "f2", "f3")
+	gitAt(t, dir, 1, "switch", "-q", "-c", "side")
+	commits(t, dir, "s1", "s2")
+	gitAt(t, dir, 1, "switch", "-q", "features")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge", "side")
+	commits(t, dir, "f4", "f5", "f6")
+	wantGraph(t, detail(t, dir), "head features: m3{origin/main main v1} [+3]* merge(3)* f4* f5* f6*")
+
+	// 取り込んでいないブランチと、どのブランチにも無い worktree のコミット
+	gitAt(t, dir, 1, "switch", "-q", "-c", "claude/x", "HEAD~2")
+	write(t, filepath.Join(dir, "x.txt"), "x\n")
+	gitAt(t, dir, 1, "add", ".")
+	commits(t, dir, "x1")
+	gitAt(t, dir, 1, "switch", "-q", "features")
+	tree := filepath.Join(filepath.Dir(dir), "tree")
+	gitAt(t, dir, 1, "worktree", "add", "-q", "--detach", tree, "main")
+	commits(t, tree, "w1", "w2", "w3", "w4", "w5")
+	wantGraph(t, detail(t, dir),
+		"head features: m3{origin/main main v1} [+3]* merge(3)* f4* f5* f6*",
+		"branch claude/x <3: x1*",
+		"worktree tree <0: [+2]* w3* w4* w5*")
+}
+
+// GitHub で PR をマージすると、origin/main だけにマージのコミットができる。
+func TestGraphOriginAhead(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
+	commits(t, dir, "f1")
+	gitAt(t, dir, 1, "push", "-q", "-u", "origin", "features")
+	gitAt(t, dir, 1, "switch", "-q", "--detach", "main")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "PR", "features")
+	gitAt(t, dir, 1, "push", "-q", "origin", "HEAD:main")
+	gitAt(t, dir, 1, "switch", "-q", "features")
+	commits(t, dir, "f2")
+	wantGraph(t, detail(t, dir),
+		"head features: m1 m2 m3{main} f1{origin/features} f2*",
+		"origin origin/main <3: PR{origin/main}")
+}
+
+func TestGraphNoOrigin(t *testing.T) {
+	dir := t.TempDir()
+	gitAt(t, dir, 1, "init", "-q", "-b", "main")
+	if d := detail(t, dir); len(d.Graph.Lanes) != 0 || len(d.Work) != 0 {
+		t.Errorf("コミットが無い: %+v", d.Graph)
+	}
+	write(t, filepath.Join(dir, "a.txt"), "a\n")
+	gitAt(t, dir, 1, "add", ".")
+	d := detail(t, dir)
+	if len(d.Work) != 1 || d.Work[0] != (File{Path: "a.txt", Status: "A", Add: 1}) {
+		t.Errorf("最初のコミットの前の変更: %+v", d.Work)
+	}
+	if x, err := FileDiff(dir, FromWork, d.Work[0]); err != nil || !reflect.DeepEqual(x.Lines, []string{"@@ -0,0 +1 @@", "+a"}) {
+		t.Errorf("%+v, %v", x, err)
+	}
+	commits(t, dir, "c1", "c2", "c3", "c4", "c5", "c6", "c7")
+	wantGraph(t, detail(t, dir), "head main: c3 c4 c5 c6 c7")
+}
+
+func TestDetailFiles(t *testing.T) {
+	dir := newRepo(t)
+	write(t, filepath.Join(dir, "a.txt"), "1\n2 変えた\n3\n")
+	write(t, filepath.Join(dir, "日本語 名前.txt"), "x\ny\n")
+	write(t, filepath.Join(dir, "old.txt"), strings.Repeat("長い中身\n", 20))
+	write(t, filepath.Join(dir, "go.sum"), "a\n")
+	write(t, filepath.Join(dir, "b.bin"), "a\x00b")
+	gitAt(t, dir, 1, "add", ".")
+	commits(t, dir, "変えた\n\n本文\n2 行目")
+	gitAt(t, dir, 1, "mv", "old.txt", "new.txt")
+	commits(t, dir, "名前")
+	os.Remove(filepath.Join(dir, "a.txt"))
+	write(t, filepath.Join(dir, "new.txt"), strings.Repeat("長い中身\n", 20)+"足した\n")
+	write(t, filepath.Join(dir, "[a].txt"), "新しい\n")
+	write(t, filepath.Join(dir, "big.txt"), strings.Repeat("行\n", 1000))
+	write(t, filepath.Join(dir, "sub/c.txt"), "c\n")
+
+	d := detail(t, dir)
+	find := func(fs []File, path string) File {
+		t.Helper()
+		for _, f := range fs {
+			if f.Path == path {
+				return f
+			}
+		}
+		t.Fatalf("%s が無い: %+v", path, fs)
+		return File{}
+	}
+	if !d.Pushes || len(d.Push) != 5 {
+		t.Errorf("push すると出ていくもの: %+v", d.Push)
+	}
+	if f := find(d.Push, "日本語 名前.txt"); f.Status != "A" || f.Add != 2 {
+		t.Errorf("%+v", f)
+	}
+	if f := find(d.Push, "b.bin"); !f.Binary {
+		t.Errorf("%+v", f)
+	}
+	if f := find(d.Push, "go.sum"); !f.Generated {
+		t.Errorf("%+v", f)
+	}
+	if f := find(d.Work, "a.txt"); f.Status != "D" || f.Del != 3 {
+		t.Errorf("%+v", f)
+	}
+
+	diff := func(source string, f File) *Diff {
+		t.Helper()
+		x, err := FileDiff(dir, source, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	if x := diff(FromPush, find(d.Push, "a.txt")); !reflect.DeepEqual(x.Lines, []string{"@@ -1,3 +1,3 @@", " 1", "-2", "+2 変えた", " 3"}) {
+		t.Errorf("%q", x.Lines)
+	}
+	if x := diff(FromWork, find(d.Work, "[a].txt")); !reflect.DeepEqual(x.Lines, []string{"+新しい"}) {
+		t.Errorf("%q", x.Lines)
+	}
+	if x := diff(FromWork, find(d.Work, "big.txt")); !x.Cut || len(x.Lines) != diffLines {
+		t.Errorf("長いファイル: %v %d", x.Cut, len(x.Lines))
+	}
+	for _, x := range []*Diff{diff(FromPush, find(d.Push, "b.bin")), diff(FromPush, find(d.Push, "go.sum")), diff(FromWork, find(d.Work, "sub/"))} {
+		if x.Note == "" || len(x.Lines) != 0 {
+			t.Errorf("%+v", x)
+		}
+	}
+
+	// コミットを選んだとき
+	head := d.Graph.Lanes[0].Nodes
+	c, err := ShowCommit(dir, head[len(head)-1].Hash)
+	if err != nil || len(c.Files) != 1 || c.Files[0].Status != "R" || c.Files[0].Old != "old.txt" || c.Files[0].Path != "new.txt" {
+		t.Fatalf("%+v, %v", c, err)
+	}
+	if x := diff(head[len(head)-1].Hash, c.Files[0]); x.Note == "" {
+		t.Errorf("名前だけの変更: %+v", x)
+	}
+	if c, err = ShowCommit(dir, head[len(head)-2].Hash); err != nil || c.Body != "本文\n2 行目" || c.Commit.Subject != "変えた" {
+		t.Errorf("%+v, %v", c, err)
+	}
+	if c, err = ShowCommit(dir, head[0].Hash); err != nil || len(c.Files) != 1 {
+		t.Errorf("最初のコミット: %+v, %v", c, err)
+	}
+
+	for _, f := range []File{{Path: "../x"}, {Path: "/etc/passwd"}, {Path: "a", Old: "../x"}} {
+		if _, err := FileDiff(dir, FromWork, f); err == nil {
+			t.Errorf("フォルダの外を読めた: %+v", f)
+		}
+	}
+	for _, h := range []string{"--output=x", "HEAD", ""} {
+		if _, err := ShowCommit(dir, h); err == nil {
+			t.Errorf("%q を渡せた", h)
+		}
+		if _, err := FileDiff(dir, h, File{Path: "a.txt"}); err == nil {
+			t.Errorf("%q を渡せた", h)
+		}
+	}
+}
+
+func TestFetch(t *testing.T) {
+	dir := newRepo(t)
+	other := filepath.Join(filepath.Dir(dir), "other")
+	gitAt(t, filepath.Dir(dir), 1, "clone", "-q", filepath.Join(filepath.Dir(dir), "origin.git"), other)
+	commits(t, other, "ほかの PC から")
+	gitAt(t, other, 1, "push", "-q", "origin", "main")
+	if d := detail(t, dir); d.App.Git.Behind != 0 {
+		t.Fatalf("取得の前: %+v", d.App.Git)
+	}
+	if err := Fetch(dir); err != nil {
+		t.Fatal(err)
+	}
+	d := detail(t, dir)
+	if d.App.Git.Behind != 1 || d.App.Git.FetchedAt == nil {
+		t.Errorf("取得のあと: %+v", d.App.Git)
+	}
+	wantGraph(t, d, "head main: m1 m2 m3", "origin origin/main <2: ほかの PC から{origin/main}")
+	gitAt(t, dir, 1, "remote", "set-url", "origin", filepath.Join(dir, "nai"))
+	if err := Fetch(dir); err == nil || !strings.Contains(err.Error(), "取得できませんでした") {
+		t.Errorf("無い origin: %v", err)
+	}
+}

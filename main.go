@@ -1,0 +1,223 @@
+// habu の画面と同じ内容を、コマンドで出す。
+//
+//	go run . status                    作業中のものを画面に出す
+//	go run . status --json [名前...]   status.Report を JSON で出す
+//
+// 登録したもの(projects.json)と INBOX.md は、画面と同じデータのフォルダから読む。何も書き換えない。
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/secondarykey/habu/status"
+)
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "status" {
+		os.Exit(runStatus(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	fmt.Fprintln(os.Stderr, "使い方: go run . status [--json] [名前...]")
+	os.Exit(2)
+}
+
+func runStatus(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("status", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "JSON で出す")
+	data := fs.String("data", "", "登録したもの(projects.json)と INBOX.md のあるフォルダ(既定: 画面と同じ)")
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "使い方: go run . status [--json] [アプリ名...]")
+		fs.PrintDefaults()
+	}
+	// アプリ名の後ろに書いた引数(status notes --json)も読む
+	var names []string
+	for rest := args; ; {
+		if err := fs.Parse(rest); err != nil {
+			if err == flag.ErrHelp {
+				return 0
+			}
+			return 2
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		names = append(names, fs.Arg(0))
+		rest = fs.Args()[1:]
+	}
+
+	fail := func(err error) int {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	dir, err := *data, error(nil)
+	if dir == "" {
+		if dir, err = status.DefaultData(); err != nil {
+			return fail(err)
+		}
+	}
+	apps, err := status.Load(dir)
+	if err != nil {
+		return fail(err)
+	}
+	found := status.Unregistered(apps) // 選ぶ前の全部と比べる
+	if apps, err = pick(apps, names); err != nil {
+		return fail(err)
+	}
+	r := status.NewReport(dir, apps)
+	r.Found = found
+	if *asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(r); err != nil {
+			return fail(err)
+		}
+		return 0
+	}
+	printStatus(stdout, r, len(names) > 0)
+	return 0
+}
+
+// pick は names のアプリだけを残す。Projects/notes は notes だけでも指せる。names が空なら全部。
+func pick(apps []*status.App, names []string) ([]*status.App, error) {
+	if len(names) == 0 {
+		return apps, nil
+	}
+	keep := map[*status.App]bool{}
+	for _, n := range names {
+		found := false
+		for _, short := range []bool{false, true} { // そのままの名前が無いときだけ、最後の部分で探す
+			for _, a := range apps {
+				name := a.Name
+				if short {
+					name = name[strings.LastIndex(name, "/")+1:]
+				}
+				if strings.EqualFold(name, n) {
+					keep[a], found = true, true
+				}
+			}
+			if found {
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("アプリが見つかりません: %s", n)
+		}
+	}
+	var out []*status.App
+	for _, a := range apps {
+		if keep[a] {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// printStatus は人が読む形で出す。ふだんは残っているものがあるアプリだけ、all なら全部。
+func printStatus(w io.Writer, r *status.Report, all bool) {
+	groups := []struct {
+		g    status.Group
+		name string
+	}{
+		{status.Error, "調べられなかった"},
+		{status.Doing, "手が途中"},
+		{status.Push, "push するだけ"},
+		{status.Stale, fmt.Sprintf("置きっぱなし(%d 日より長く動いていない)", status.StaleDays)},
+	}
+	if all {
+		groups = append(groups, []struct {
+			g    status.Group
+			name string
+		}{{status.Clean, "残っているものは無い"}, {status.NoGit, "Git 管理外"}}...)
+	}
+	shown := false
+	for _, g := range groups {
+		var xs []*status.AppStatus
+		for _, a := range r.Apps {
+			if a.Group == g.g {
+				xs = append(xs, a)
+			}
+		}
+		if len(xs) == 0 {
+			continue
+		}
+		shown = true
+		fmt.Fprintf(w, "%s(%d)\n", g.name, len(xs))
+		for _, a := range xs {
+			printApp(w, a)
+		}
+		fmt.Fprintln(w)
+	}
+	if !shown {
+		fmt.Fprint(w, "作業中のものはありません\n\n")
+	}
+	if len(r.Found) > 0 && !all {
+		fmt.Fprintf(w, "まだ登録していない(%d)\n", len(r.Found))
+		for _, f := range r.Found {
+			fmt.Fprintf(w, "  %s\n", f.Dir)
+		}
+		fmt.Fprintln(w)
+	}
+	if len(r.Inbox) > 0 {
+		fmt.Fprintf(w, "INBOX(%d)\n", len(r.Inbox))
+		for _, x := range r.Inbox {
+			fmt.Fprintf(w, "  %s\n", status.Clip(x, 80))
+		}
+	}
+}
+
+func printApp(w io.Writer, a *status.AppStatus) {
+	head := []string{a.Name}
+	if a.Git != nil {
+		if a.Git.Branch != "" {
+			head = append(head, a.Git.Branch)
+		}
+		if a.Git.Unpushed != nil && *a.Git.Unpushed > 0 {
+			head = append(head, fmt.Sprintf("未push %d", *a.Git.Unpushed))
+		}
+	}
+	if a.LastActivity != nil {
+		head = append(head, a.LastActivity.Format("2006-01-02"))
+	}
+	fmt.Fprintf(w, "  %s\n", strings.Join(head, "  "))
+	if a.Error != "" {
+		fmt.Fprintf(w, "    %s\n", a.Error)
+	}
+	for _, it := range a.DoingItems() {
+		fmt.Fprintf(w, "    作業中      %d. %s\n", it.Number, status.Clip(it.Text, 70))
+	}
+	if a.Git == nil {
+		return
+	}
+	if n := len(a.Git.Changes); n > 0 {
+		var ps []string
+		for _, c := range a.Git.Changes {
+			ps = append(ps, c.Path)
+		}
+		fmt.Fprintf(w, "    未コミット  %d 件: %s\n", n, joinMax(ps, "、", 3))
+	}
+	for _, b := range a.Git.Unmerged {
+		fmt.Fprintf(w, "    取り込み前  %s に %d コミット\n", b.Name, b.Commits)
+	}
+	for _, t := range a.Git.Worktrees {
+		if t.Changes > 0 {
+			fmt.Fprintf(w, "    worktree    %s に未コミット %d 件\n", filepath.Base(t.Path), t.Changes)
+		}
+		if t.LooseCommits > 0 {
+			fmt.Fprintf(w, "    worktree    %s に、どのブランチにも無いコミット %d 個\n", filepath.Base(t.Path), t.LooseCommits)
+		}
+	}
+}
+
+func joinMax(xs []string, sep string, n int) string {
+	if len(xs) > n {
+		return strings.Join(xs[:n], sep) + fmt.Sprintf(" ほか %d", len(xs)-n)
+	}
+	return strings.Join(xs, sep)
+}

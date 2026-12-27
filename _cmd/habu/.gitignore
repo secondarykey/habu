@@ -1,0 +1,14 @@
+.task
+.wails
+bin
+*.syso
+frontend/dist
+frontend/node_modules
+# Windows でだけ使う。wails3 update build-assets とアイコンの生成が作るほかの OS のものは入れない
+build/android/
+build/darwin/
+build/docker/
+build/ios/
+build/linux/
+build/windows/msix/
+build/windows/nsis/

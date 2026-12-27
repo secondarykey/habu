@@ -1,0 +1,255 @@
+package api
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/secondarykey/habu/status"
+)
+
+func write(t *testing.T, file, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// アプリが1つ登録してある、データのフォルダを作る。
+func newData(t *testing.T) string {
+	t.Helper()
+	base := t.TempDir()
+	data := filepath.Join(base, "habu")
+	write(t, filepath.Join(base, "tools", "foo", "TODO.md"), "| | 課題 | 資料 |\n|---|---|---|\n| 🔧 | やりかけ | |\n")
+	if _, err := status.AddProjects(data, []status.Project{{Cat: "Tools", Name: "foo", Dir: filepath.Join(base, "tools", "foo")}}); err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func newApp(t *testing.T, dir, data string, open func(string) error) *App {
+	t.Helper()
+	a, err := New(Options{Data: data, Version: "1.2.3", Open: open, Cache: filepath.Join(dir, "cache")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestRefreshIsShownNextTime(t *testing.T) {
+	data, dir := newData(t), t.TempDir()
+	a := newApp(t, dir, data, nil)
+	if s := a.State(); s.Report != nil || s.Version != "1.2.3" {
+		t.Fatalf("はじめ: %+v", s)
+	}
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Apps) != 1 || r.Apps[0].Name != "Tools/foo" || r.Apps[0].Group != status.Doing {
+		t.Fatalf("調べた結果: %+v", r.Apps)
+	}
+
+	// 次に開いたときは、調べる前から前の結果が出る
+	s := newApp(t, dir, data, nil).State()
+	if s.Report == nil || len(s.Report.Apps) != 1 || !s.Report.Generated.Equal(r.Generated) {
+		t.Fatalf("次に開いたとき: %+v", s.Report)
+	}
+	// 別のフォルダの結果は出さない
+	if s := newApp(t, dir, newData(t), nil).State(); s.Report != nil {
+		t.Fatalf("別のフォルダの結果が出た: %+v", s.Report)
+	}
+}
+
+// 何も登録していなくても開けて、データのフォルダは登録したときにできること
+func TestFirstTime(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "habu")
+	a := newApp(t, t.TempDir(), data, nil)
+	if r, err := a.Refresh(); err != nil || r.Apps == nil || len(r.Apps) != 0 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	if _, err := a.AddProjects([]status.Project{{Cat: "Tools", Name: "foo", Dir: t.TempDir()}}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := a.Refresh(); err != nil || len(r.Apps) != 1 {
+		t.Fatalf("%+v, %v", r, err)
+	}
+}
+
+func TestOpen(t *testing.T) {
+	var opened string
+	a := newApp(t, t.TempDir(), newData(t), func(s string) error { opened = s; return nil })
+	if _, err := a.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Open("Tools/foo", OpenFolder); err != nil || filepath.Base(opened) != "foo" {
+		t.Fatalf("%q, %v", opened, err)
+	}
+	for _, x := range [][2]string{{"bar", OpenFolder}, {"Tools/foo", OpenGitHub}, {"Tools/foo", "exe"}} {
+		opened = ""
+		if err := a.Open(x[0], x[1]); err == nil || opened != "" {
+			t.Errorf("%v: 開けてしまった(%q)", x, opened)
+		}
+	}
+}
+
+func TestOpenTerminal(t *testing.T) {
+	var opened string
+	a := newApp(t, t.TempDir(), newData(t), nil)
+	if _, err := a.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Open("Tools/foo", OpenTerminal); err == nil {
+		t.Error("ターミナルが無いのに開けた")
+	}
+	a.opt.Terminal = func(dir string) error { opened = dir; return nil }
+	if err := a.Open("Tools/foo", OpenTerminal); err != nil || filepath.Base(opened) != "foo" {
+		t.Errorf("%q, %v", opened, err)
+	}
+}
+
+func TestTarget(t *testing.T) {
+	s := &status.AppStatus{Name: "a b", Dir: `/src/a b+c&d`, Git: &status.GitStatus{GitHub: "me/ab"}}
+	for where, want := range map[string]string{
+		OpenClaude: "claude://code/new?folder=%2Fsrc%2Fa%20b%2Bc%26d",
+		OpenCode:   "vscode://file/src/a%20b+c&d",
+		OpenGitHub: "https://github.com/me/ab",
+	} {
+		if got, err := target(s, where); err != nil || got != want {
+			t.Errorf("%s: %q, %v", where, got, err)
+		}
+	}
+}
+
+func TestDetailUpdatesReport(t *testing.T) {
+	data := newData(t)
+	a := newApp(t, t.TempDir(), data, nil)
+	before, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := before.Apps[0].Dir
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	d, err := a.Detail("Tools/foo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.App.Git == nil || len(d.Work) != 1 || d.Work[0].Path != "TODO.md" || len(d.App.Todos) != 1 {
+		t.Fatalf("%+v %+v", d.App, d.Work)
+	}
+	if got := a.State().Report.Apps[0]; got != d.App {
+		t.Fatalf("一覧のほうが前のまま: %+v", got)
+	}
+	if before.Apps[0].Git != nil {
+		t.Fatal("前に渡した結果を書き換えた")
+	}
+	if _, err := a.Detail("bar"); err == nil {
+		t.Fatal("無いアプリを調べられた")
+	}
+}
+
+// 画面から登録したアプリが、次に調べたときに出ること。外すと消え、フォルダは残ること
+func TestProjects(t *testing.T) {
+	data := newData(t)
+	a := newApp(t, t.TempDir(), data, nil)
+	dir := filepath.Join(t.TempDir(), "bar")
+	write(t, filepath.Join(dir, "a.txt"), "a")
+	names := func() (out []string) {
+		t.Helper()
+		r, err := a.Refresh()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range r.Apps {
+			out = append(out, s.Name)
+		}
+		return out
+	}
+	added, err := a.AddProjects([]status.Project{{Cat: "Docs", Name: "bar", Dir: dir}})
+	if err != nil || len(added) != 1 || added[0].ID() != "Docs/bar" {
+		t.Fatalf("%+v, %v", added, err)
+	}
+	if got := names(); !slices.Equal(got, []string{"Tools/foo", "Docs/bar"}) {
+		t.Fatalf("登録したあと: %v", got)
+	}
+	before := a.State().Report
+
+	// 変えたことは、調べ直す前から分かる
+	m, err := a.EditProject("Docs/bar", status.Project{Cat: "tools", Name: "baz", Dir: dir, State: "休止", Memo: "覚え書き"})
+	if err != nil || m.Name != "Tools/baz" || m.Report.Apps[1].Name != "Tools/baz" || m.Report.Apps[1].Category != "Tools" || m.Report.Apps[1].Memo != "覚え書き" {
+		t.Fatalf("%+v, %v", m, err)
+	}
+	if before.Apps[1].Name != "Docs/bar" {
+		t.Fatal("前に渡した結果を書き換えた")
+	}
+	if _, err := a.Detail("Tools/baz"); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); len(got) != 2 || !slices.Contains(got, "Tools/baz") {
+		t.Fatalf("グループを変えたあと: %v", got)
+	}
+	if _, err := a.EditProject("Tools/baz", status.Project{Cat: "Tools", Name: "foo", Dir: dir}); err == nil {
+		t.Fatal("同じ名前にできた")
+	}
+	r, err := a.RemoveProject("Tools/baz")
+	if err != nil || len(r.Apps) != 1 || r.Apps[0].Name != "Tools/foo" {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	if got := names(); !slices.Equal(got, []string{"Tools/foo"}) {
+		t.Fatalf("外したあと: %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 画面から足したメモが INBOX.md の最後に入り、前からある行も改行の形も残ること
+func TestInbox(t *testing.T) {
+	data := newData(t)
+	a := newApp(t, t.TempDir(), data, nil)
+	file := filepath.Join(data, status.InboxFile)
+	if got, err := a.AddInbox(" 一つ目 "); err != nil || !slices.Equal(got, []string{"一つ目"}) {
+		t.Fatalf("%q, %v", got, err)
+	}
+	write(t, file, "# INBOX\r\n\r\n- 前から")
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.AddInbox("二つ目\n続き"); err != nil || !slices.Equal(got, []string{"前から", "二つ目 続き"}) {
+		t.Fatalf("%q, %v", got, err)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "# INBOX\r\n\r\n- 前から\r\n- 二つ目 続き\r\n" {
+		t.Errorf("%q", b)
+	}
+	if len(r.Inbox) != 1 || len(a.State().Report.Inbox) != 2 {
+		t.Errorf("前の結果 %q、今 %q", r.Inbox, a.State().Report.Inbox)
+	}
+	if _, err := a.AddInbox(" \n"); err == nil {
+		t.Error("空のメモを足せた")
+	}
+}
+
+func TestOpenTodo(t *testing.T) {
+	var opened string
+	a := newApp(t, t.TempDir(), newData(t), func(s string) error { opened = s; return nil })
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := r.Apps[0].Todos[0].File
+	if err := a.OpenTodo("Tools/foo", file); err != nil || opened != file {
+		t.Errorf("%q, %v", opened, err)
+	}
+	opened = ""
+	if err := a.OpenTodo("Tools/foo", filepath.Join(filepath.Dir(file), "run.exe")); err == nil || opened != "" {
+		t.Error("TODO.md ではないものを開いた")
+	}
+}
