@@ -2,10 +2,12 @@
 //
 //	habu-cli status                    作業中のものを画面に出す
 //	habu-cli status --json [名前...]   status.Report を JSON で出す
+//	habu-cli todo create               今いるフォルダに TODO.md のひな形を作る
 //	habu-cli rules                     AI エージェントが従う共通の決まりを出す
 //	habu-cli version                   版を出す
 //
-// 登録したもの(projects.json)と INBOX.md は、画面と同じデータのフォルダから読む。何も書き換えない。
+// 登録したもの(projects.json)と INBOX.md は、画面と同じデータのフォルダから読む。
+// 書き込むのは todo create だけで、もうある TODO.md は書き換えない。
 package main
 
 import (
@@ -33,6 +35,7 @@ var rules string
 const usage = `使い方: habu-cli <コマンド>
 
   status [--json] [名前...]   登録したものの今の状態を出す(名前は グループ/名前 か、名前だけ)
+  todo create                 今いるフォルダに TODO.md のひな形を作る(もうあれば何もしない)
   rules                       AI エージェントが従う共通の決まりを出す
   version                     版を出す
 `
@@ -47,6 +50,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "status":
 		return runStatus(args[1:], stdout, stderr)
+	case "todo":
+		return runTodo(args[1:], stdout, stderr)
 	case "rules":
 		fmt.Fprint(stdout, rules)
 		return 0
@@ -62,6 +67,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprint(stderr, usage)
 	return 2
+}
+
+// runTodo は、今いるフォルダに TODO.md を作る。habu に登録していないフォルダでもよく、登録はしない。
+func runTodo(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 || args[0] != "create" {
+		fmt.Fprintln(stderr, "使い方: habu-cli todo create")
+		return 2
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	file, err := status.CreateEmptyTodo(dir)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "作りました:", file)
+	return 0
 }
 
 func displayVersion() string {

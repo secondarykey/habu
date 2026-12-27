@@ -1,11 +1,15 @@
 ---
-description: アプリの TODO.md に課題を足す(アプリ未指定なら INBOX.md へ)
-argument-hint: <アプリ名> <課題の内容>
+description: アプリの TODO.md に課題を足す(アプリ未指定なら INBOX.md へ)。create だけなら、今のフォルダに TODO.md のひな形を作る
+argument-hint: <アプリ名> <課題の内容> | create
 ---
 
-まず `habu-cli rules` で全体の決まりを読み、それに従う。
+引数: $ARGUMENTS
 
-課題を足す: $ARGUMENTS
+**引数が `create` だけのとき**は、今のフォルダで `habu-cli todo create` を動かし、出たことをそのまま伝えて終わる。下の手順には進まない。habu に登録していないフォルダでもよく、登録はしない。もう TODO.md があれば何も書かれないので、そのことを伝える(自分で作り直したり書き換えたりしない)。
+
+ほかのときは、課題を足す。
+
+まず `habu-cli rules` で全体の決まりを読み、それに従う。
 
 1. 先頭の語をアプリ名として `habu-cli status --json <アプリ名>` で探す(`game/editor` でも `editor` でもよい。大文字小文字は区別しない)。`dir` がそのフォルダ
    - 見つからない・アプリ名が無いときは、内容から推測できればそのアプリを候補に挙げて確かめる。決まらなければ INBOX.md の末尾に `- <内容>` を足して終わる

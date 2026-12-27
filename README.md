@@ -88,7 +88,7 @@ go run ./_cmd/build.go install       # リポジトリの直下で。ビルド�
 
 ## コマンドで見る
 
-画面と同じ内容を、`habu-cli` でも出せる。どのフォルダで動かしてもよく、AI エージェントやほかの道具から呼ぶのにも使う。読むだけで、何も書き換えない。
+画面と同じ内容を、`habu-cli` でも出せる。どのフォルダで動かしてもよく、AI エージェントやほかの道具から呼ぶのにも使う。`todo create` のほかは読むだけで、何も書き換えない。
 
 ```
 go install github.com/secondarykey/habu/_cmd/habu-cli@latest
@@ -100,7 +100,10 @@ go install github.com/secondarykey/habu/_cmd/habu-cli@latest
 habu-cli status                  # 残っているものがあるアプリだけを画面に出す
 habu-cli status --json           # 全アプリを JSON で出す(AI やほかの道具が読む形)
 habu-cli status --json editor    # アプリを選ぶ(game/editor でも、名前だけでもよい)
+habu-cli todo create             # 今いるフォルダに TODO.md のひな形を作る
 ```
+
+`habu-cli todo create` は、画面から最初の課題を足したときと同じ TODO.md を、課題の無い形で作る。habu に登録していないフォルダでもよく、登録はしない。もう TODO.md があれば何も書かない。
 
 `habu-cli rules` は、AI エージェントが登録したものを横断して扱うときの決まり([rules.md](_cmd/habu-cli/rules.md))を出す。`TODO.md` の書き方もここにある。自分の決まりは、エージェントを動かすフォルダの `RULES.md` に書くと、そちらが優先される。
 
@@ -138,4 +141,4 @@ habu-cli status --json editor    # アプリを選ぶ(game/editor でも、名�
 - `_cmd/habu/` — 画面。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`
 - `_cmd/build.go` — 画面の版上げ・ビルド・インストール
 - `_cmd/habu-cli/` — コマンド。`rules.md` は `habu-cli rules` で出す決まり。`_` で始まるフォルダは `./...` に入らないので、テストは `go test ./... ./_cmd/habu-cli`
-- `commands/` — Claude Code のコマンドの元(`/do` `/todo` `/triage` `/habu`)。`habu-cli` があればどのフォルダでも動くので、使うところの `.claude/commands/` へ写す(`.claude/` は Git に入れない)
+- `commands/` — Claude Code のコマンドの元(`/do` `/todo` `/triage` `/habu`)。`habu-cli` があればどのフォルダでも動くので、使うところの `.claude/commands/` へ写す。どのフォルダでも使うものは、`~/.claude/skills/<名前>/SKILL.md` として写す(`.claude/` は Git に入れない)

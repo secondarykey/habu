@@ -75,12 +75,27 @@ func CreateTodo(dir, text string) (*TodoChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	return createTodo(dir, todoRow(text, 3)+"\n")
+}
+
+// CreateEmptyTodo は、TODO.md の無いフォルダ dir に、課題のまだ無い TODO.md を作り、そのパスを返す。
+func CreateEmptyTodo(dir string) (string, error) {
+	c, err := createTodo(dir, "")
+	if err != nil {
+		return "", err
+	}
+	return c.File, nil
+}
+
+// createTodo は NewTodo のあとに rows を続けた TODO.md を作る。もうあれば何も書かない。
+func createTodo(dir, rows string) (*TodoChange, error) {
 	for _, name := range todoNames {
-		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
-			return nil, errTodoChanged()
+		file := filepath.Join(dir, name)
+		if _, err := os.Lstat(file); err == nil {
+			return nil, fmt.Errorf(lang.T("TODO.md がもうあるので、作りませんでした: %s", "TODO.md already exists, so nothing was written: %s"), file)
 		}
 	}
-	c := &TodoChange{File: filepath.Join(dir, todoNames[0]), after: []byte(NewTodo() + todoRow(text, 3) + "\n"), created: true}
+	c := &TodoChange{File: filepath.Join(dir, todoNames[0]), after: []byte(NewTodo() + rows), created: true}
 	f, err := os.OpenFile(c.File, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return nil, err

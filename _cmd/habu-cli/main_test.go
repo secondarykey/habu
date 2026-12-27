@@ -66,6 +66,36 @@ func TestRulesTodo(t *testing.T) {
 	}
 }
 
+// 登録していないフォルダにもひな形を作れて、もうある TODO.md には触らないこと
+func TestTodoCreate(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	file := filepath.Join(dir, "TODO.md")
+	do := func(want int, args ...string) {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		if code := run(append([]string{"todo"}, args...), &out, &errOut); code != want || (code == 0) != (out.Len() > 0) || (code == 0) == (errOut.Len() > 0) {
+			t.Errorf("%v: %d %q %q", args, code, out.String(), errOut.String())
+		}
+	}
+	do(2)
+	do(2, "create", "x")
+	if _, err := os.Stat(file); err == nil {
+		t.Fatal("書き方が違うのに作った")
+	}
+	do(0, "create")
+	if b, err := os.ReadFile(file); err != nil || string(b) != status.NewTodo() {
+		t.Errorf("%q, %v", b, err)
+	}
+	if err := os.WriteFile(file, []byte("# 自分の\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	do(1, "create")
+	if b, _ := os.ReadFile(file); string(b) != "# 自分の\n" {
+		t.Errorf("書き換えた: %q", b)
+	}
+}
+
 func TestRun(t *testing.T) {
 	for _, x := range []struct {
 		args []string
