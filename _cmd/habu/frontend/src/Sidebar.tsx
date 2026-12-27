@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { Group, type AppStatus } from "../bindings/github.com/secondarykey/habu/status";
 import Filter, { active, matches, NONE, type Conditions } from "./Filter";
 import { changes, shortName, unmerged, unpushed, worktrees } from "./view";
@@ -39,9 +39,22 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
     else setOpened(flip(opened, g));
     requestAnimationFrame(() => section.querySelector(".group")!.scrollIntoView({ block: "nearest" })); // 途中で畳んでも、見出しが見えるように
   };
+  // ↑↓ で、検索の欄とその下のツリーを行き来する。絞っているあいだは、見出しを飛ばしてプロジェクトだけを動く
+  const move = (e: KeyboardEvent<HTMLElement>) => {
+    const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!by || e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return; // 変換中の ↑↓ は候補を選ぶもの
+    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("input[type=search], .groups button")];
+    let i = stops.indexOf(e.target as HTMLElement);
+    if (i < 0) return;
+    do i += by;
+    while (narrow && stops[i]?.matches(".group"));
+    if (!stops[i]) return;
+    e.preventDefault();
+    stops[i].focus();
+  };
 
   return (
-    <nav aria-label="プロジェクト">
+    <nav aria-label="プロジェクト" onKeyDown={move}>
       <Filter apps={apps} value={filter} onChange={change} />
       <div className="groups">
         {[...groups].map(([g, list]) => {

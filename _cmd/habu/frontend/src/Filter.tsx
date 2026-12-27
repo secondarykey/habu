@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Group, type AppStatus } from "../bindings/github.com/secondarykey/habu/status";
 import { AGENTS_WARN, behind, changes, kb, todoCount, unmerged, unpushed } from "./view";
 
@@ -31,6 +31,7 @@ type Props = { apps: AppStatus[]; value: Conditions; onChange: (c: Conditions) =
 /** ツリーの絞り込み。条件は、ふだんは畳んでおく */
 export default function Filter({ apps, value, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  const entering = useRef(false); // 検索の欄の外から押してきた
   const rows = apps.filter((a) => matches(a, value));
   const states = [...new Set(apps.map((a) => a.state))].filter(Boolean);
   const toggle = (label: string) => {
@@ -39,7 +40,20 @@ export default function Filter({ apps, value, onChange }: Props) {
   return (
     <div className="filter">
       <div className="row">
-        <input type="search" placeholder="名前・メモで絞る" aria-label="名前・概要・技術・メモで絞る" value={value.query} onChange={(e) => onChange({ ...value, query: e.target.value })} />
+        <input
+          type="search"
+          placeholder="名前・メモで絞る"
+          aria-label="名前・概要・技術・メモで絞る"
+          value={value.query}
+          onChange={(e) => onChange({ ...value, query: e.target.value })}
+          // 戻ってきたら全部を選んでおき、すぐ別の言葉に打ち替えられるようにする
+          onFocus={(e) => e.currentTarget.select()}
+          onMouseDown={(e) => (entering.current = document.activeElement !== e.currentTarget)}
+          onClick={(e) => {
+            const box = e.currentTarget;
+            if (entering.current && box.selectionStart === box.selectionEnd) box.select(); // 押した所にカーソルが入り、選んだのが外れるので
+          }}
+        />
         <button className="open" aria-expanded={open} aria-label="条件で絞る" title="条件で絞る" onClick={() => setOpen(!open)}>
           <svg width="14" height="14" viewBox="0 0 14 14"><path d="M1.5 2h11L8.5 7v5l-3-1.5V7z" /></svg>
         </button>
