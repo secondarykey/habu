@@ -60,6 +60,7 @@ func TestRun(t *testing.T) {
 		{nil, 2, ""},
 		{[]string{"stauts"}, 2, ""},
 		{[]string{"help"}, 0, usage},
+		{[]string{"rules"}, 0, rules},
 		{[]string{"version"}, 0, displayVersion() + "\n"},
 	} {
 		var out, errOut bytes.Buffer

@@ -2,14 +2,14 @@
 description: 登録した全アプリの今の状態を調べて、気にすべきことをまとめる
 ---
 
-まず、このフォルダ(habu)の RULES.md(全体の決まり)を読み、それに従う。
+まず `habu-cli rules` で全体の決まりを読み、それに従う。
 
-1. `habu-cli status --json` で全アプリの状態を調べる(項目の意味は README.md と `status/report.go`)
+1. `habu-cli status --json` で全アプリの状態を調べる(`group` は `doing` 手が途中・`push` push するだけ・`stale` 置きっぱなし・`clean` 残り無し・`noGit` Git 管理外・`error` 調べられない)
 2. 次を短くまとめて報告する
    - 未コミットの変更・未push のコミットが多いアプリ(放っておくと消えやすい順に)
    - Git 管理外 / GitHub に無いアプリのうち、最近動いているもの
    - 開いている課題が多いアプリと、🔧(作業中)のまま止まっている課題
-   - INBOX.md に溜まっているメモの数と、まだ登録していないリポジトリ(`found`)
+   - INBOX.md に溜まっているメモの数(`inbox`)と、まだ登録していないリポジトリ(`found`)
 3. 最後に「次にやるとよさそうなこと」を3つまで挙げる。実装はしない
 
 $ARGUMENTS

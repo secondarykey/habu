@@ -2,12 +2,14 @@
 //
 //	habu-cli status                    作業中のものを画面に出す
 //	habu-cli status --json [名前...]   status.Report を JSON で出す
+//	habu-cli rules                     AI エージェントが従う共通の決まりを出す
 //	habu-cli version                   版を出す
 //
 // 登録したもの(projects.json)と INBOX.md は、画面と同じデータのフォルダから読む。何も書き換えない。
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -23,9 +25,15 @@ import (
 // version は _cmd/build.go が埋め込む版。go install で入れたときは空
 var version string
 
+// rules は commands/ のコマンドが読む決まり。コマンドをどこに写しても読めるように、ここに入れておく
+//
+//go:embed rules.md
+var rules string
+
 const usage = `使い方: habu-cli <コマンド>
 
   status [--json] [名前...]   登録したものの今の状態を出す(名前は グループ/名前 か、名前だけ)
+  rules                       AI エージェントが従う共通の決まりを出す
   version                     版を出す
 `
 
@@ -39,6 +47,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "status":
 		return runStatus(args[1:], stdout, stderr)
+	case "rules":
+		fmt.Fprint(stdout, rules)
+		return 0
 	case "version", "-version", "--version":
 		fmt.Fprintln(stdout, displayVersion())
 		return 0
