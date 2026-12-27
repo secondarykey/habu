@@ -20,6 +20,7 @@ export type {
     GitStatus,
     Graph,
     Lane,
+    Link,
     Node,
     Project,
     Remote,

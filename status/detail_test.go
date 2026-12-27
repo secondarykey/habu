@@ -17,11 +17,12 @@ import (
 func draw(g *Graph) (out []string) {
 	for _, l := range g.Lanes {
 		s := l.Kind + " " + l.Name
-		if l.From >= 0 {
-			s += fmt.Sprintf(" <%d", l.From)
-		}
-		if l.Into >= 0 {
-			s += fmt.Sprintf(" >%d", l.Into)
+		for _, x := range l.Links {
+			arrow := "<" // 先頭の線から
+			if x.Into {
+				arrow = ">"
+			}
+			s += fmt.Sprintf(" %d%s%d", x.Node, arrow, x.Head)
 		}
 		s += ":"
 		for _, n := range l.Nodes {
@@ -125,8 +126,8 @@ func TestGraph(t *testing.T) {
 	commits(t, tree, "w1", "w2", "w3", "w4", "w5")
 	wantGraph(t, detail(t, dir),
 		"head features: m3{origin/main main v1} [+3]* merge(3)* f4* f5* f6*",
-		"branch claude/x <3: x1*",
-		"worktree tree <0: [+2]* w3* w4* w5*")
+		"branch claude/x 0<3: x1*",
+		"worktree tree 0<0: [+2]* w3* w4* w5*")
 }
 
 // GitHub で PR をマージすると、origin/main だけにマージのコミットができる。
@@ -142,7 +143,7 @@ func TestGraphOriginAhead(t *testing.T) {
 	commits(t, dir, "f2")
 	wantGraph(t, detail(t, dir),
 		"head features: m1 m2 m3{main} f1{origin/features} f2*",
-		"origin origin/main <3: PR{origin/main}")
+		"origin origin/main 0<3: PR{origin/main}")
 }
 
 // main とそのタグが、枝が分かれているあいだも、マージで取り込んだあとも出ること
@@ -163,15 +164,15 @@ func TestGraphTags(t *testing.T) {
 	commits(t, dir, "f3")
 	wantGraph(t, detail(t, dir),
 		"head features: m2 m3 f1{v1} f2{origin/features} f3*",
-		"origin origin/main <3: PR{v2 starter-v1} [+2] p3 p4 p5{origin/main main}")
+		"origin origin/main 0<3: PR{v2 starter-v1} [+2] p3 p4 p5{origin/main main}")
 
 	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge main", "main")
 	commits(t, dir, "f4", "f5", "f6", "f7", "f8")
 	wantGraph(t, detail(t, dir),
 		"head features: f1{v1} f2{origin/features} f3* merge main* f4* f5* f6* f7* f8*",
-		"origin origin/main <1 >3: PR{v2 starter-v1} [+2] p3 p4 p5{origin/main main}")
+		"origin origin/main 0<1 4>3: PR{v2 starter-v1} [+2] p3 p4 p5{origin/main main}")
 
-	// main に取り込まれた枝のタグと、main の線がもう届かない古いタグ
+	// 取り込んだあとに main が進んでも、取り込んだ分とそのタグは同じ main の線の上に出る
 	gitAt(t, dir, 1, "switch", "-q", "-c", "next")
 	commits(t, dir, "n1")
 	gitAt(t, dir, 1, "switch", "-q", "main")
@@ -184,9 +185,19 @@ func TestGraphTags(t *testing.T) {
 	gitAt(t, dir, 1, "switch", "-q", "next")
 	wantGraph(t, detail(t, dir),
 		"head next: f1{v1} f2 f3* merge main* [+2]* f6* f7* f8* n1*",
-		"origin origin/main <1: merge hotfix(2){origin/main main}",
-		"tagged v2 <1 >3: PR{v2 starter-v1}",
-		"tagged v3 <1: h1{v3}")
+		"origin origin/main 0<1 3>3: PR{v2 starter-v1} [+3] p4 p5 merge hotfix(2){origin/main main}",
+		"tagged v3 0<1: h1{v3}")
+
+	// main が今のブランチを取り込んだ所も、線でつなぐ
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "PR2", "next")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	gitAt(t, dir, 1, "switch", "-q", "next")
+	commits(t, dir, "n2")
+	wantGraph(t, detail(t, dir),
+		"head next: f1{v1} f2 f3 merge main(7) [+3] f7 f8 n1 n2*",
+		"origin origin/main 0<1 2>3 4<7: PR{v2 starter-v1} [+4] p5 merge hotfix(2) PR2(8){origin/main main}",
+		"tagged v3 0<1: h1{v3}")
 }
 
 func TestGraphNoOrigin(t *testing.T) {
@@ -322,7 +333,7 @@ func TestFetch(t *testing.T) {
 	if d.App.Git.Behind != 1 || d.App.Git.FetchedAt == nil {
 		t.Errorf("取得のあと: %+v", d.App.Git)
 	}
-	wantGraph(t, d, "head main: m1 m2 m3", "origin origin/main <2: ほかの PC から{origin/main}")
+	wantGraph(t, d, "head main: m1 m2 m3", "origin origin/main 0<2: ほかの PC から{origin/main}")
 	old := time.Date(2026, 1, 2, 3, 4, 5, 0, time.Local)
 	if err := os.Chtimes(filepath.Join(dir, ".git", "FETCH_HEAD"), old, old); err != nil {
 		t.Fatal(err)

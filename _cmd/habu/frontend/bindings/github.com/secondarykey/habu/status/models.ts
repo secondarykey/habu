@@ -346,19 +346,34 @@ export interface Lane {
     "kind": string;
 
     /**
-     * 先頭の線の何番目の点から分かれたか。先頭の線と、つながっていない線は -1
-     */
-    "from": number;
-
-    /**
-     * 先頭の線の何番目の点(マージ)で取り込まれたか。取り込まれていなければ -1
-     */
-    "into": number;
-
-    /**
      * 古い順
      */
     "nodes": Node[] | null;
+
+    /**
+     * 先頭の線とのつながり。先頭の線では空
+     */
+    "links": Link[] | null;
+}
+
+/**
+ * Link は、線の点と、先頭の線の点とのつながり。
+ */
+export interface Link {
+    /**
+     * この線の何番目の点か
+     */
+    "node": number;
+
+    /**
+     * 先頭の線の何番目の点か
+     */
+    "head": number;
+
+    /**
+     * この線を、先頭の線がマージした。そうでなければ、先頭の線から分かれたか、この線が先頭の線をマージした
+     */
+    "into": boolean;
 }
 
 export interface Node {
