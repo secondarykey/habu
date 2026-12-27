@@ -24,7 +24,7 @@ import (
 	"github.com/secondarykey/habu/status"
 )
 
-// version は _cmd/build.go が埋め込む版。go install で入れたときは空
+// version は _cmd/build.go が埋め込む版。build.go を通さずに go install で入れたときは空
 var version string
 
 // rules は commands/ のコマンドが読む決まり。コマンドをどこに写しても読めるように、ここに入れておく

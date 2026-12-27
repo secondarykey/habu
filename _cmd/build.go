@@ -10,7 +10,7 @@
 //	go run ./_cmd/build.go check                   check that the build info matches version (CI, before tagging)
 //	go run ./_cmd/build.go install                 build all apps, stop running ones and copy them (-only, -dest; shows next+Local)
 //	go run ./_cmd/build.go deploy                  versionup -> build -> copy -> tag v+version (repositories with ciTags = false; -dest)
-//	go run ./_cmd/build.go dist                    make the release zips in dist/
+//	go run ./_cmd/build.go dist                    make the release zips in dist/ (all Extras go in, GoInstall or not)
 //	go run ./_cmd/build.go audit                   run npm audit fix in every frontend and commit only package.json and the lock
 //	go run ./_cmd/build.go audit -check            only run npm audit (changes nothing)
 //	go run ./_cmd/build.go ldflags -next -label Local -commit   print the -X flags to embed (for build/<OS>/Taskfile.yml)
@@ -22,6 +22,8 @@
 //
 //	DEPLOY_DEST=D:/Program Files/MyApp          destination for install and deploy (all apps)
 //	DEPLOY_DEST_MYAPP=D:/tmp/myapp              per app (DEPLOY_DEST_ + upper-case name)
+//
+// Extras with GoInstall are not copied there: install and deploy put them in GOBIN with go install (-dest does not change that).
 //
 // install, deploy, dist and audit (except -check) do not run in a worktree by default, because wails3 build and npm rewrite node_modules
 // (a worktree's node_modules is a junction to the main checkout; npm install replaces it with a real directory. See worktreeBuild).
@@ -71,7 +73,7 @@ const (
 // ★ List every Wails app under _cmd/ (install, dist and versionup handle them in this order)
 var apps = []App{
 	{Name: "habu", Dir: "_cmd/habu", Product: "habu", Extras: []Extra{
-		{Name: "habu-cli", Pkg: "./_cmd/habu-cli", VersionVar: "main.version"},
+		{Name: "habu-cli", Pkg: "./_cmd/habu-cli", VersionVar: "main.version", GoInstall: true},
 	}},
 }
 
@@ -92,6 +94,7 @@ type Extra struct {
 	Name       string // exe name
 	Pkg        string // package passed to go build (from the root)
 	VersionVar string // variable that receives the version (-X <VersionVar>=<version>); not passed if empty
+	GoInstall  bool   // install and deploy run go install (into GOBIN) instead of copying it to the destination; dist still packs it. Name must be the last element of Pkg
 }
 
 // buildInfoFiles are the files versionup and sync may rewrite (relative to the app directory). Only existing ones are committed
@@ -479,6 +482,9 @@ func cmdInstall(args []string) error {
 	if err := buildApps(targets, v, "LOCAL=true"); err != nil {
 		return err
 	}
+	if err := goInstallExtras(targets, v); err != nil {
+		return err
+	}
 	return copyApps(targets, dests)
 }
 
@@ -523,6 +529,9 @@ func cmdDeploy(args []string) error {
 	if err := buildApps(apps, to); err != nil {
 		return err
 	}
+	if err := goInstallExtras(apps, to); err != nil {
+		return err
+	}
 	if err := copyApps(apps, dests); err != nil {
 		return err
 	}
@@ -561,29 +570,56 @@ func resolveDests(targets []App, dest string) (map[string]string, error) {
 	return dests, nil
 }
 
-// buildApps builds each app with wails3 build (plus vars) and its Extras
+// buildApps builds each app with wails3 build (plus vars) and the Extras to copy with it (not the GoInstall ones)
 func buildApps(targets []App, v ver, vars ...string) error {
 	for _, a := range targets {
 		if err := run(a.Dir, "wails3", append([]string{"build"}, vars...)...); err != nil {
 			return err
 		}
-		if err := buildExtras(a, v, false); err != nil {
+		var copied []Extra
+		for _, e := range a.Extras {
+			if !e.GoInstall {
+				copied = append(copied, e)
+			}
+		}
+		if err := buildExtras(a, copied, v, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// copyApps stops running apps and copies each app's bin/ to its destination
+// goInstallExtras puts the GoInstall Extras in GOBIN. It runs before any app is stopped, so a failure leaves the running apps alone
+func goInstallExtras(targets []App, v ver) error {
+	for _, a := range targets {
+		for _, e := range a.Extras {
+			if !e.GoInstall {
+				continue
+			}
+			if err := goExtra(e, v, "", "install"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// copyApps stops running apps and copies each app's bin/ to its destination.
+// GoInstall Extras are neither stopped nor copied, even if dist left them in bin/
 func copyApps(targets []App, dests map[string]string) error {
 	for _, a := range targets {
 		stopApp(a.Name)
+		skip := map[string]bool{}
 		for _, e := range a.Extras {
+			if e.GoInstall {
+				skip[exeName(e.Name)] = true
+				continue
+			}
 			stopApp(e.Name)
 		}
 		d := dests[a.Name]
 		fmt.Printf("copy: %s/bin -> %s\n", a.Dir, d)
-		if err := copyDir(filepath.Join(a.Dir, "bin"), d); err != nil {
+		if err := copyDir(filepath.Join(a.Dir, "bin"), d, skip); err != nil {
 			return err
 		}
 	}
@@ -634,7 +670,7 @@ func cmdDist(args []string) error {
 			return err
 		}
 		universal := mac && a.MacUniversal
-		if err := buildExtras(a, v, universal); err != nil {
+		if err := buildExtras(a, a.Extras, v, universal); err != nil {
 			return err
 		}
 
@@ -731,31 +767,42 @@ func zipDir(dir, zipPath string) error {
 	return zw.Close()
 }
 
-// buildExtras builds the non-Wails executables into the app's bin/
-func buildExtras(a App, v ver, universal bool) error {
+// goExtra runs go build or go install (args[0], plus its own flags) for a non-Wails executable, with the version embedded
+func goExtra(e Extra, v ver, goarch string, args ...string) error {
+	ldflags := "-s -w"
+	if e.VersionVar != "" {
+		ldflags += " -X " + e.VersionVar + "=" + v.String()
+	}
+	args = append(args, "-trimpath", "-buildvcs=false", "-ldflags", ldflags, e.Pkg)
+	cmd := exec.Command("go", args...)
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if goarch != "" {
+		cmd.Env = append(cmd.Env, "GOARCH="+goarch)
+	}
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	fmt.Println(">", strings.Join(cmd.Args, " "))
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("go %s %s: %w", args[0], e.Pkg, err)
+	}
+	return nil
+}
+
+// exeName is the file name of an executable on this OS
+func exeName(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
+}
+
+// buildExtras builds the given Extras of the app into its bin/
+func buildExtras(a App, extras []Extra, v ver, universal bool) error {
 	bin := filepath.Join(a.Dir, "bin")
-	for _, e := range a.Extras {
-		ldflags := "-s -w"
-		if e.VersionVar != "" {
-			ldflags += " -X " + e.VersionVar + "=" + v.String()
-		}
+	for _, e := range extras {
 		build := func(goarch, out string) error {
-			cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", out, e.Pkg)
-			cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-			if goarch != "" {
-				cmd.Env = append(cmd.Env, "GOARCH="+goarch)
-			}
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-			fmt.Println(">", strings.Join(cmd.Args, " "))
-			if err := cmd.Run(); err != nil {
-				return fmt.Errorf("go build %s: %w", e.Pkg, err)
-			}
-			return nil
+			return goExtra(e, v, goarch, "build", "-o", out)
 		}
-		out := filepath.Join(bin, e.Name)
-		if runtime.GOOS == "windows" {
-			out += ".exe"
-		}
+		out := filepath.Join(bin, exeName(e.Name))
 		if !universal {
 			if err := build("", out); err != nil {
 				return err
@@ -1140,8 +1187,8 @@ func dirtySet(dir string) map[string]bool {
 	return set
 }
 
-// copyDir copies the contents of src over dst
-func copyDir(src, dst string) error {
+// copyDir copies the contents of src over dst, except the files in skip (paths relative to src)
+func copyDir(src, dst string, skip map[string]bool) error {
 	if _, err := os.Stat(src); err != nil {
 		return fmt.Errorf("%s does not exist (the build produced nothing)", src)
 	}
@@ -1161,6 +1208,9 @@ func copyDir(src, dst string) error {
 	sort.Strings(files)
 	for _, p := range files {
 		rel, _ := filepath.Rel(src, p)
+		if skip[rel] {
+			continue
+		}
 		to := filepath.Join(dst, rel)
 		if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
 			return err

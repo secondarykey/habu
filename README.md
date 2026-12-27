@@ -41,7 +41,7 @@ cd _cmd/habu
 wails3 build                         # bin/habu.exe を作る
 wails3 dev                           # 直しながら動かす
 
-go run ./_cmd/build.go install       # リポジトリの直下で。ビルドして _cmd/local.env の DEPLOY_DEST へ入れる
+go run ./_cmd/build.go install       # リポジトリの直下で。habu.exe は _cmd/local.env の DEPLOY_DEST へ、habu-cli は go install で入れる
 ```
 
 要るもの: Go・Node.js・`wails3`(`_cmd/habu/go.mod` と同じ版)。版上げなどは `_cmd/build.go` の先頭を見る。
@@ -94,7 +94,7 @@ go run ./_cmd/build.go install       # リポジトリの直下で。ビルド�
 go install github.com/secondarykey/habu/_cmd/habu-cli@latest
 ```
 
-手元から入れるときは、このフォルダで `go install ./_cmd/habu-cli`。`_cmd/build.go install` で入れると、`habu.exe` と同じ所に入る。
+手元から入れるときは、このフォルダで `go install ./_cmd/habu-cli`。`_cmd/build.go install` と `deploy` も、画面と一緒に `go install` で入れる(`GOBIN`、無ければ `GOPATH` の `bin`。`DEPLOY_DEST` には写さない)。`dist` で作る zip には、`habu.exe` と一緒に入る。
 
 ```
 habu-cli status                  # 残っているものがあるアプリだけを画面に出す
