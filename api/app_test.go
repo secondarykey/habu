@@ -156,6 +156,141 @@ func TestDetailUpdatesReport(t *testing.T) {
 	}
 }
 
+// 版・タグ・課題は、全体を調べ直さなくても、開けば今のものになること。中にある別のアプリの分は数えないこと
+func TestDetailIsCurrent(t *testing.T) {
+	data := newData(t)
+	foo := filepath.Join(filepath.Dir(data), "tools", "foo")
+	inner := filepath.Join(foo, "inner")
+	write(t, filepath.Join(foo, "version"), "0.1.0\n")
+	write(t, filepath.Join(inner, "version"), "9.9.9\n")
+	if _, err := status.AddProjects(data, []status.Project{{Cat: "Tools", Name: "inner", Dir: inner}}); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-C", foo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	git("init", "-q")
+	git("add", "version", "TODO.md")
+	git("commit", "-qm", "1")
+	git("tag", "v0.1.0")
+	a := newApp(t, t.TempDir(), data, nil)
+	if _, err := a.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when, version, tag string, group status.Group, todos int) {
+		t.Helper()
+		d, err := a.Detail("Tools/foo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := d.App
+		if len(s.Setup.Versions) != 1 || s.Setup.Versions[0].Value != version || s.Setup.Tag != tag || s.Group != group || len(s.Todos) != 1 || len(s.Todos[0].Items) != todos {
+			t.Fatalf("%s: %+v %+v %+v", when, s, s.Setup, s.Todos)
+		}
+		if s.Agents != -1 || s.LastActivity == nil {
+			t.Fatalf("%s: %+v", when, s)
+		}
+	}
+	check("はじめ", "0.1.0", "v0.1.0", status.Doing, 1)
+	write(t, filepath.Join(foo, "version"), "0.1.1\n")
+	write(t, filepath.Join(foo, "TODO.md"), "| | 課題 | 資料 |\n|---|---|---|\n| ⬜ | 次 | |\n| ⬜ | その次 | |\n")
+	write(t, filepath.Join(foo, ".gitignore"), "/inner/\n")
+	git("add", ".")
+	git("commit", "-qm", "2")
+	git("tag", "v0.1.1")
+	check("版を上げたあと", "0.1.1", "v0.1.1", status.Clean, 2)
+}
+
+// 欄ごとに調べ直すと、その欄だけが今のものになり、ほかの欄は前のまま残ること
+func TestUpdatePart(t *testing.T) {
+	data := newData(t)
+	foo := filepath.Join(filepath.Dir(data), "tools", "foo")
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-C", foo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	write(t, filepath.Join(foo, "version"), "0.1.0\n")
+	git("init", "-q", "-b", "main")
+	git("add", ".")
+	git("commit", "-qm", "1")
+	a := newApp(t, t.TempDir(), data, nil)
+	if _, err := a.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Detail("Tools/foo"); err != nil {
+		t.Fatal(err)
+	}
+	git("branch", "other")
+	git("commit", "--allow-empty", "-qm", "2")
+	git("checkout", "-q", "other")
+	write(t, filepath.Join(foo, "a.txt"), "a\n")
+	git("add", "a.txt")
+	git("commit", "-qm", "3")
+	git("tag", "v0.1.1")
+	write(t, filepath.Join(foo, "version"), "0.1.1\n")
+	write(t, filepath.Join(foo, "TODO.md"), "| | 課題 | 資料 |\n|---|---|---|\n| ⬜ | 次 | |\n| ⬜ | その次 | |\n")
+
+	type look struct {
+		version, tag string
+		todos        int
+		changes      int
+		unmerged     int
+		last         string
+	}
+	want := look{"0.1.0", "", 1, 0, 0, "1"}
+	check := func(part status.Part) *status.Detail {
+		t.Helper()
+		d, err := a.Update("Tools/foo", part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := d.App
+		got := look{s.Setup.Versions[0].Value, s.Setup.Tag, len(s.Todos[0].Items), len(s.Git.Changes), len(s.Git.Unmerged), s.Git.LastCommit.Subject}
+		if got != want {
+			t.Fatalf("%s: %+v ほしいもの: %+v", part, got, want)
+		}
+		if a.State().Report.Apps[0] != s {
+			t.Fatalf("%s: 一覧のほうが前のまま", part)
+		}
+		if (d.Work != nil) != (part == status.PartWork) || (d.Graph != nil) != (part == status.PartOrigin) || (d.Push != nil) != (part == status.PartOrigin) {
+			t.Fatalf("%s: 調べた欄 %+v", part, d)
+		}
+		return d
+	}
+	want.version, want.tag = "0.1.1", "v0.1.1"
+	check(status.PartSetup)
+	want.todos = 2
+	check(status.PartTodos)
+	want.changes = 2
+	if d := check(status.PartWork); len(d.Work) != 2 {
+		t.Fatalf("%+v", d.Work)
+	}
+	want.unmerged = 1
+	check(status.PartBranches)
+	want.last = "3"
+	if d := check(status.PartOrigin); d.App.Git.Branch != "other" {
+		t.Fatalf("%+v", d.App.Git)
+	}
+	if _, err := a.Update("Tools/foo", "x"); err == nil {
+		t.Fatal("無い欄を調べられた")
+	}
+
+	// Git をやめていたら、全部を調べ直す
+	if err := os.RemoveAll(filepath.Join(foo, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := a.Update("Tools/foo", status.PartWork); err != nil || d.App.Git != nil || d.App.Group != status.NoGit || d.Graph == nil {
+		t.Fatalf("%+v, %v", d, err)
+	}
+}
+
 // 画面から登録したアプリが、次に調べたときに出ること。外すと消え、フォルダは残ること
 func TestProjects(t *testing.T) {
 	data := newData(t)

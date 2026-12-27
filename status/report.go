@@ -131,7 +131,8 @@ func newReport(data string, apps []*App, now time.Time) *Report {
 	var jobs []job
 	for _, a := range apps {
 		s := &AppStatus{Name: a.Name, Category: a.Cat, Dir: a.Dir, State: a.State, Summary: a.Summary,
-			Release: a.Release, Memo: a.Memo, Agents: a.Agents, Todos: todosOf(a)}
+			Release: a.Release, Memo: a.Memo}
+		s.setFiles(a)
 		r.Apps = append(r.Apps, s)
 		jobs = append(jobs, job{a, s})
 	}
@@ -140,9 +141,14 @@ func newReport(data string, apps []*App, now time.Time) *Report {
 		if j.app.Setup == nil {
 			j.app.scanSetup()
 		}
-		j.out.Tech, j.out.Setup = j.app.Tech, j.app.Setup
+		j.out.setFiles(j.app)
 	})
 	return r
+}
+
+// setFiles は、a の Git の状態のほかを s に写す。
+func (s *AppStatus) setFiles(a *App) {
+	s.Tech, s.Setup, s.Agents, s.Todos = a.Tech, a.Setup, a.Agents, todosOf(a)
 }
 
 // InboxOf は、データのフォルダ data の INBOX.md のメモ。無ければ空。
@@ -190,7 +196,11 @@ func (s *AppStatus) scanWork(a *App, now time.Time) {
 		return
 	}
 	if a.Git {
-		g, err := gitStatus(a, touch)
+		changes, err := changesOf(a.Dir, touch)
+		var g *GitStatus
+		if err == nil {
+			g, err = gitStatus(a, changes, touch)
+		}
 		if err != nil {
 			// 調べられなかったものを「変更なし」に見せない
 			s.Group, s.Error = Error, err.Error()
@@ -232,15 +242,10 @@ func (s *AppStatus) group(now time.Time) Group {
 	return Push
 }
 
-// gitStatus は a のリポジトリを詳しく調べる。touch には、最後に動いた時刻の候補を渡す。
-func gitStatus(a *App, touch func(time.Time)) (*GitStatus, error) {
+// gitStatus は a のリポジトリを詳しく調べる。changes は changesOf で調べたもの。touch には、最後に動いた時刻の候補を渡す。
+func gitStatus(a *App, changes []Change, touch func(time.Time)) (*GitStatus, error) {
 	dir := a.Dir
-	g := &GitStatus{Remote: a.Remote, Remotes: a.Remotes, GitHub: a.GitHub, Changes: []Change{}, Unmerged: []Branch{}, Worktrees: []Worktree{}}
-	changes, err := changesOf(dir, touch)
-	if err != nil {
-		return nil, err
-	}
-	g.Changes = changes
+	g := &GitStatus{Remote: a.Remote, Remotes: a.Remotes, GitHub: a.GitHub, Changes: changes, Unmerged: []Branch{}, Worktrees: []Worktree{}}
 	g.Branch, _ = git(dir, "symbolic-ref", "--short", "-q", "HEAD")
 	if fi, err := os.Stat(filepath.Join(dir, ".git", "FETCH_HEAD")); err == nil && fi.Size() > 0 { // 取得に失敗すると空になる
 		t := fi.ModTime().Truncate(time.Second)
@@ -270,10 +275,16 @@ func gitStatus(a *App, touch func(time.Time)) (*GitStatus, error) {
 			}
 		}
 	}
+	return g, g.scanOthers(dir, touch)
+}
+
+// scanOthers は、ほかのブランチと作業ツリーを調べて g に入れる。
+func (g *GitStatus) scanOthers(dir string, touch func(time.Time)) error {
+	g.Unmerged, g.Worktrees = []Branch{}, []Worktree{}
 	if err := g.scanBranches(dir, touch); err != nil {
-		return nil, err
+		return err
 	}
-	return g, g.scanWorktrees(dir, touch)
+	return g.scanWorktrees(dir, touch)
 }
 
 // upstreamOf は比べる相手。追跡ブランチ → origin の同じ名前 → origin の既定のブランチの順に、あるものを使う。
@@ -315,7 +326,7 @@ func (g *GitStatus) scanBranches(dir string, touch func(time.Time)) error {
 	base := defaultBranch(dir)
 	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
 		name, rest, ok := strings.Cut(l, "\x00")
-		if !ok || name == g.Branch {
+		if !ok {
 			continue
 		}
 		// --cherry-pick: 同じ変更がリベースなどで別のコミットとして入っていれば、取り込んだとみなす

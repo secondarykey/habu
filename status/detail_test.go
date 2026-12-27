@@ -74,7 +74,7 @@ func newRepo(t *testing.T) string {
 
 func detail(t *testing.T, dir string) *Detail {
 	t.Helper()
-	d, err := NewDetail(&AppStatus{Name: "app", Dir: dir, Todos: []Todo{}})
+	d, err := NewDetail(&AppStatus{Name: "app", Dir: dir}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

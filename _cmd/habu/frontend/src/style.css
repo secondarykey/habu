@@ -202,7 +202,14 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .panel { background: var(--panel); border-radius: 8px; padding: 14px 18px; }
 .panel .heading { margin-bottom: 6px; }
 .button.tiny { padding: 1px 8px; font-size: 12px; border-radius: 5px; background: transparent; }
-.fetch { display: flex; gap: 10px; align-items: baseline; }
+.fetch { display: flex; gap: 10px; align-items: center; }
+/* 欄ごとの更新ボタン。どの欄でも右の端に置く */
+.update { display: grid; place-items: center; align-self: center; width: 26px; height: 24px; margin-left: auto; border: 1px solid var(--edge); border-radius: 5px; }
+.update:hover:enabled { background: var(--hover); }
+.update svg { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.update.busy svg { animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .update.busy svg { animation: none; opacity: .5; } }
 
 .loading { min-height: 100px; font-size: 13px; color: var(--sub); }
 .last-commit { display: flex; gap: 12px; align-items: baseline; margin-top: 8px; font-size: 13px; }
@@ -276,7 +283,10 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 /* 登録は、タイトルバーを残して、今の画面の上に重ねる */
 .over { position: absolute; inset: 38px 0 28px; z-index: 2; display: grid; place-items: center; padding: 20px; background: var(--veil); }
 .register { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 640px; max-height: 100%; overflow-y: auto; border: 1px solid var(--edge); border-radius: 8px; background: var(--panel); padding: 18px 20px; font-size: 13px; }
-.settings { max-width: 460px; gap: 16px; }
+.settings, .confirm { max-width: 460px; gap: 16px; }
+.confirm h2 { font-size: 15px; }
+.confirm p + p { margin-top: 6px; }
+.confirm .buttons { justify-content: flex-end; }
 .settings .heading { margin: 0; }
 .settings fieldset { margin: 0; border: 0; padding: 0; }
 .settings legend { margin-bottom: 6px; padding: 0; font-size: 12px; color: var(--sub); }

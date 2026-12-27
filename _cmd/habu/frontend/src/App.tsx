@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Window } from "@wailsio/runtime";
 import { App as api, type Settings as Values, type State } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, type AppStatus, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
+import Confirm from "./Confirm";
 import { Register } from "./Register";
 import Repo from "./Repo";
 import Settings, { apply } from "./Settings";
@@ -13,7 +14,6 @@ import Work from "./Work";
 import { chooseFolder, message, stamp, todoCount } from "./view";
 
 const FETCHES = 8; // origin をまとめて取得するときに、同時に取得する数
-const STALE_MS = 10 * 60 * 1000; // これより前に調べた結果なら、ウィンドウに戻ったときに調べ直す
 
 const GEAR =
   "M6.8 3.1L6.9 1.1L9.1 1.1L9.2 3.1L10.6 3.7L12.1 2.3L13.7 3.9L12.3 5.4L12.9 6.8L14.9 6.9L14.9 9.1L12.9 9.2L12.3 10.6L13.7 12.1L12.1 13.7L10.6 12.3L9.2 12.9L9.1 14.9L6.9 14.9L6.8 12.9L5.4 12.3L3.9 13.7L2.3 12.1L3.7 10.6L3.1 9.2L1.1 9.1L1.1 6.9L3.1 6.8L3.7 5.4L2.3 3.9L3.9 2.3L5.4 3.7Z";
@@ -35,6 +35,8 @@ export default function App({ first, failure }: { first: State | null; failure: 
   const [folder, setFolder] = useState<Folder | null>(null); // 選んで、登録しようとしているフォルダ
   const [settings, setSettings] = useState(first?.settings);
   const [setting, setSetting] = useState(false); // 設定を出しているか
+  const [asking, setAsking] = useState<"" | "rescan" | "fetch">(""); // 全部にすることを、始めてよいか聞いている
+  const [took, setTook] = useState(0); // 前に全体を調べ直すのにかかった時間(ミリ秒)。まだなら 0
   const [notice, setNotice] = useState(first?.notice ?? "");
   const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null); // origin をまとめて取得している
   const [failures, setFailures] = useState<Failure[]>([]); // まとめて取得したときに、取得できなかったもの
@@ -42,10 +44,9 @@ export default function App({ first, failure }: { first: State | null; failure: 
   const busy = useRef(false);
   const again = useRef(false); // 調べている間に登録が変わったので、終わったらもう一度調べる
   const added = useRef(""); // 登録したばかりのアプリ。調べ終わったら開く
-  const failed = useRef(false);
-  const generated = useRef(first?.report?.generated ?? "");
   const main = useRef<HTMLElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
+  const asked = useRef<HTMLElement>(null); // 聞くのをやめたときに戻る所
 
   const refresh = useCallback(async () => {
     if (busy.current) return;
@@ -53,19 +54,18 @@ export default function App({ first, failure }: { first: State | null; failure: 
     setScanning(true);
     do {
       again.current = false;
+      const start = performance.now();
       try {
         const r = await api.Refresh();
         if (again.current) continue; // 前の登録で調べた結果なので使わない
         if (r) {
           setReport(r);
-          generated.current = r.generated;
+          setTook(performance.now() - start);
           if (added.current && r.apps?.some((a) => a?.name === added.current)) setSelected(added.current);
           added.current = "";
         }
-        failed.current = false;
         setError("");
       } catch (e) {
-        failed.current = true;
         setError(message(e));
       }
     } while (again.current);
@@ -80,25 +80,6 @@ export default function App({ first, failure }: { first: State | null; failure: 
   useEffect(() => {
     if (first) refresh();
   }, [first, refresh]);
-
-  useEffect(() => {
-    const onFocus = () => {
-      // 調べられなかったときは、原因を直して戻ってきたのかもしれない
-      if (failed.current || (generated.current && Date.now() - Date.parse(generated.current) > STALE_MS)) refresh();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "F5" || (e.ctrlKey && e.key === "r")) {
-        e.preventDefault(); // 画面の読み込み直しではなく、調べ直す
-        refresh();
-      }
-    };
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [refresh]);
 
   useEffect(() => {
     if (!notice) return;
@@ -151,16 +132,27 @@ export default function App({ first, failure }: { first: State | null; failure: 
     const dir = await chooseFolder(t.chooseToAdd);
     if (dir) inspect(dir);
   };
+  // 全部を調べ直すのも取得するのも時間がかかるので、始める前に聞く
+  const ask = (what: "rescan" | "fetch") => {
+    if (what === "rescan" && !apps.length) return void refresh();
+    if (what === "fetch" && !withOrigin.length) return setNotice(t.noOrigins);
+    asked.current = document.activeElement as HTMLElement | null;
+    setAsking(what);
+  };
+  const answer = (yes: boolean) => {
+    setAsking("");
+    if (yes) asking === "fetch" ? fetchAll() : refresh();
+    else asked.current?.focus();
+  };
   const fetchAll = async () => {
-    const rest = apps.filter((a) => a.git?.remote).map((a) => a.name);
+    const rest = withOrigin.map((a) => a.name);
     const total = rest.length;
-    if (!total) return setNotice(t.noOrigins);
     let done = 0;
     const failed: Failure[] = [];
     const worker = async () => {
       for (let name = rest.shift(); name; name = rest.shift()) {
         try {
-          await api.FetchOnly(name);
+          await api.FetchQuiet(name);
         } catch (e) {
           failed.push({ name, error: message(e), at: Date.now() });
         }
@@ -194,8 +186,10 @@ export default function App({ first, failure }: { first: State | null; failure: 
     rescan();
   };
   const apps = (report?.apps ?? []).filter((a) => a !== null);
+  const withOrigin = apps.filter((a) => a.git?.remote);
   const found = report?.found ?? [];
   const app = apps.find((a) => a.name === selected);
+  const covered = !!folder || setting || !!asking; // 上に重ねて何か出しているか
   const groups = [...new Set(apps.map((a) => a.category))];
   const pages: [Page, string, number][] = [
     ["work", t.workTab, apps.filter((a) => a.group === Group.Doing).length],
@@ -219,7 +213,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
         </div>
       </header>
 
-      <div className="body" inert={!!folder || setting}>
+      <div className="body" inert={covered}>
         {report && (
           <>
             <Sidebar apps={apps} selected={app ? selected : ""} onSelect={select} onRegister={register} />
@@ -232,6 +226,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
               <strong>{t.scanFailed}</strong>
               <span>{error}</span>
               {report && <span>{t.showingPrevious}</span>}
+              <button className="link" onClick={() => ask("rescan")} disabled={scanning}>{t.rescan}</button>
               <button className="link" onClick={() => api.OpenData().catch((e) => setNotice(message(e)))}>{t.openData}</button>
             </div>
           )}
@@ -270,6 +265,13 @@ export default function App({ first, failure }: { first: State | null; failure: 
 
       {folder && <Register key={folder.dir} folder={folder} groups={groups} onAdded={onAdded} onCancel={() => setFolder(null)} />}
 
+      {asking === "rescan" && (
+        <Confirm title={t.rescanTitle(apps.length)} lines={[took ? t.rescanTook(Math.max(1, Math.round(took / 1000))) : t.rescanSlow, t.rescanOne]} action={t.rescanStart} onDone={() => answer(true)} onCancel={() => answer(false)} />
+      )}
+      {asking === "fetch" && (
+        <Confirm title={t.fetchTitle(withOrigin.length)} lines={[t.fetchSlow, t.fetchThen]} action={t.fetchStart} onDone={() => answer(true)} onCancel={() => answer(false)} />
+      )}
+
       {setting && settings && <Settings value={settings} onChange={change} onClose={closeSettings} />}
 
       <footer className="status">
@@ -278,13 +280,13 @@ export default function App({ first, failure }: { first: State | null; failure: 
         </span>
         {report && (
           <>
-            <button onClick={refresh} disabled={scanning} title="F5">{t.rescan}</button>
-            <button onClick={fetchAll} disabled={!!fetching} title={t.fetchAllHint}>{t.fetchAll}</button>
+            <button onClick={() => ask("rescan")} disabled={scanning || !!folder || setting} title={t.rescanHint}>{t.rescan}</button>
+            <button onClick={() => ask("fetch")} disabled={!!fetching || !!folder || setting} title={t.fetchAllHint}>{t.fetchAll}</button>
           </>
         )}
         <span className="version">{first?.version}</span>
         {settings && (
-          <button ref={gear} className="gear" aria-label={t.settings} title={t.settings} aria-expanded={setting} disabled={!!folder} onClick={() => (setting ? closeSettings() : setSetting(true))}>
+          <button ref={gear} className="gear" aria-label={t.settings} title={t.settings} aria-expanded={setting} disabled={!!folder || !!asking} onClick={() => (setting ? closeSettings() : setSetting(true))}>
             <svg width="16" height="16" viewBox="0 0 16 16"><path d={GEAR} /><circle cx="8" cy="8" r="2.2" /></svg>
           </button>
         )}

@@ -90,16 +90,23 @@ func dropIgnored(repo string, dirs []string) []string {
 
 // markNested は、apps のそれぞれの中にある別のアプリとリポジトリを調べる。登録していないリポジトリも、親の側では数えない。
 func markNested(apps []*App) {
-	each(apps, func(a *App) {
-		a.Nested = map[string]bool{}
-		for _, b := range apps {
-			if rel, err := filepath.Rel(a.Dir, b.Dir); err == nil && rel != "." && filepath.IsLocal(rel) {
-				a.Nested[dirKey(b.Dir)] = true
-			}
-		}
-		a.repos = findNested(a.Dir)
-		for _, dir := range a.repos {
+	dirs := make([]string, len(apps))
+	for i, a := range apps {
+		dirs[i] = a.Dir
+	}
+	each(apps, func(a *App) { a.markNested(dirs) })
+}
+
+// markNested は a の分だけを調べる。dirs は登録した全アプリのフォルダ。
+func (a *App) markNested(dirs []string) {
+	a.Nested = map[string]bool{}
+	for _, dir := range dirs {
+		if rel, err := filepath.Rel(a.Dir, dir); err == nil && rel != "." && filepath.IsLocal(rel) {
 			a.Nested[dirKey(dir)] = true
 		}
-	})
+	}
+	a.repos = findNested(a.Dir)
+	for _, dir := range a.repos {
+		a.Nested[dirKey(dir)] = true
+	}
 }

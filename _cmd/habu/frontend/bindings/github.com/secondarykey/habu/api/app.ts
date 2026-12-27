@@ -40,7 +40,7 @@ export function Commit(app: string, hash: string): $CancellablePromise<status$0.
 }
 
 /**
- * Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。Git の状態も調べ直し、一覧のほうにも入れる。
+ * Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。
  */
 export function Detail(app: string): $CancellablePromise<status$0.Detail | null> {
     return $Call.ByID(390470271, app);
@@ -61,18 +61,17 @@ export function EditProject(app: string, next: status$0.Project): $CancellablePr
 }
 
 /**
- * Fetch は origin の情報を取り直してから、Detail と同じものを返す。
+ * Fetch は origin の情報を取り直すだけで、調べ直さない(あとで Update を呼ぶ)。
  */
-export function Fetch(app: string): $CancellablePromise<status$0.Detail | null> {
+export function Fetch(app: string): $CancellablePromise<void> {
     return $Call.ByID(2385604914, app);
 }
 
 /**
- * FetchOnly は origin の情報を取り直すだけで、調べ直さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
- * 名前やパスワードを聞く画面は出さない。
+ * FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
  */
-export function FetchOnly(app: string): $CancellablePromise<void> {
-    return $Call.ByID(2928516564, app);
+export function FetchQuiet(app: string): $CancellablePromise<void> {
+    return $Call.ByID(3738436454, app);
 }
 
 /**
@@ -143,4 +142,11 @@ export function Settings(): $CancellablePromise<$models.Settings> {
  */
 export function State(): $CancellablePromise<$models.State> {
     return $Call.ByID(3453573667);
+}
+
+/**
+ * Update は Detail の part だけを調べ直す。origin からの取得はしない(先に Fetch を呼ぶ)。
+ */
+export function Update(app: string, part: status$0.Part): $CancellablePromise<status$0.Detail | null> {
+    return $Call.ByID(937217447, app, part);
 }

@@ -20,6 +20,11 @@ try {
   document.documentElement.dataset.theme = "system";
 }
 
+// F5 と Ctrl+R で画面を読み込み直すと、はじめから全部を調べ直してしまう
+window.addEventListener("keydown", (e) => {
+  if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) e.preventDefault();
+});
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App first={first} failure={failure} />

@@ -11,18 +11,33 @@ import (
 // 1つのアプリのフォルダを調べる(Git の状態・TODO.md・AGENTS.md の大きさ)。
 
 func scan(a *App) {
-	a.Agents = -1
+	if !a.Missing {
+		a.GitInfo = gitState(a.Dir)
+	}
+	a.scanFiles()
+}
+
+// scanFiles は Git の状態のほかを調べる。GitInfo を先に入れておくこと。
+func (a *App) scanFiles() {
+	a.scanAgents()
 	if a.Missing {
 		return
 	}
-	dir := a.Dir
-	a.GitInfo = gitState(dir)
 	if a.Last == "" {
-		a.Last = lastModified(dir, a.isNested)
+		a.Last = lastModified(a.Dir, a.isNested)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, "AGENTS.md")); err == nil && !fi.IsDir() {
+	a.scanTodos()
+}
+
+func (a *App) scanAgents() {
+	a.Agents = -1
+	if fi, err := os.Stat(filepath.Join(a.Dir, "AGENTS.md")); err == nil && !fi.IsDir() {
 		a.Agents = int(fi.Size())
 	}
+}
+
+func (a *App) scanTodos() {
+	dir := a.Dir
 	addTodo := func(sub string) {
 		for _, f := range []string{"TODO.md", "todo.md", "Todo.md"} {
 			p := filepath.Join(dir, filepath.FromSlash(sub), f)

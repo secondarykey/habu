@@ -44,6 +44,8 @@ type App struct {
 
 	scan sync.Mutex // 同時に2つ調べない
 	edit sync.Mutex // 登録や設定を同時に2つ書き換えない
+
+	details sync.Map // フォルダごとの *sync.Mutex。同じアプリを同時に2つ調べない
 }
 
 // State は画面を開いたときに要るもの。
@@ -303,13 +305,35 @@ func (a *App) find(app string) (*status.AppStatus, error) {
 	return nil, fmt.Errorf(lang.T("アプリが見つかりません: %s", "Project not found: %s"), app)
 }
 
-// Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。Git の状態も調べ直し、一覧のほうにも入れる。
+// Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。
 func (a *App) Detail(app string) (*status.Detail, error) {
+	return a.detail(app, status.NewDetail)
+}
+
+// Update は Detail の part だけを調べ直す。origin からの取得はしない(先に Fetch を呼ぶ)。
+func (a *App) Update(app string, part status.Part) (*status.Detail, error) {
+	return a.detail(app, func(s *status.AppStatus, dirs []string) (*status.Detail, error) {
+		return status.UpdatePart(s, part, dirs)
+	})
+}
+
+func (a *App) detail(app string, scan func(s *status.AppStatus, dirs []string) (*status.Detail, error)) (*status.Detail, error) {
 	s, err := a.find(app)
 	if err != nil {
 		return nil, err
 	}
-	d, err := status.NewDetail(s)
+	// 同じアプリの欄を続けて調べ直したときに、前の欄の結果をもとにする
+	one, _ := a.details.LoadOrStore(s.Dir, &sync.Mutex{})
+	one.(*sync.Mutex).Lock()
+	defer one.(*sync.Mutex).Unlock()
+	if s, err = a.find(app); err != nil {
+		return nil, err
+	}
+	var dirs []string
+	for _, x := range a.State().Report.Apps {
+		dirs = append(dirs, x.Dir)
+	}
+	d, err := scan(s, dirs)
 	if err != nil {
 		return nil, err
 	}
@@ -329,21 +353,17 @@ func (a *App) Detail(app string) (*status.Detail, error) {
 	return d, nil
 }
 
-// Fetch は origin の情報を取り直してから、Detail と同じものを返す。
-func (a *App) Fetch(app string) (*status.Detail, error) {
+// Fetch は origin の情報を取り直すだけで、調べ直さない(あとで Update を呼ぶ)。
+func (a *App) Fetch(app string) error {
 	s, err := a.find(app)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := status.Fetch(s.Dir); err != nil {
-		return nil, err
-	}
-	return a.Detail(app)
+	return status.Fetch(s.Dir)
 }
 
-// FetchOnly は origin の情報を取り直すだけで、調べ直さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
-// 名前やパスワードを聞く画面は出さない。
-func (a *App) FetchOnly(app string) error {
+// FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
+func (a *App) FetchQuiet(app string) error {
 	s, err := a.find(app)
 	if err != nil {
 		return err

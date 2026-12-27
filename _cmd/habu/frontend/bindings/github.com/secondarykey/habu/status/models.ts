@@ -104,11 +104,11 @@ export interface CommitDetail {
 }
 
 /**
- * Detail は1つのアプリの詳しい中身。
+ * Detail は1つのアプリの詳しい中身。UpdatePart で調べなかった欄は null。
  */
 export interface Detail {
     /**
-     * 調べ直した状態(課題は前のまま)
+     * 調べ直した状態
      */
     "app": AppStatus | null;
     "graph": Graph | null;
@@ -396,6 +396,41 @@ export interface Node {
     "refs": string[] | null;
     "commit": Commit | null;
 }
+
+/**
+ * Part は画面の欄。
+ */
+export enum Part {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * origin との差。グラフに出すので、ほかのブランチと worktree も調べ直す
+     */
+    PartOrigin = "origin",
+
+    /**
+     * 未コミット
+     */
+    PartWork = "work",
+
+    /**
+     * ほかのブランチと worktree
+     */
+    PartBranches = "branches",
+
+    /**
+     * 版とビルド
+     */
+    PartSetup = "setup",
+
+    /**
+     * TODO.md
+     */
+    PartTodos = "todos",
+};
 
 /**
  * Project は登録したプロジェクト1つ。状態から下は人が書くもので、habu が調べ直しても変わらない。

@@ -18,9 +18,9 @@ import (
 	"github.com/secondarykey/habu/log"
 )
 
-// Detail は1つのアプリの詳しい中身。
+// Detail は1つのアプリの詳しい中身。UpdatePart で調べなかった欄は null。
 type Detail struct {
-	App    *AppStatus `json:"app"` // 調べ直した状態(課題は前のまま)
+	App    *AppStatus `json:"app"` // 調べ直した状態
 	Graph  *Graph     `json:"graph"`
 	Work   []File     `json:"work"`   // 未コミット
 	Push   []File     `json:"push"`   // push すると出ていくもの
@@ -63,23 +63,42 @@ const (
 // 自動で書き換わるファイル。行数だけ出す
 var generatedRe = regexp.MustCompile(`(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|go\.sum|Cargo\.lock|poetry\.lock|uv\.lock)$`)
 
-// Rescan は s の Git の状態だけを調べ直したものを返す。s は変えない。
-func Rescan(s *AppStatus) *AppStatus {
+// Rescan は s のアプリ1つを調べ直したものを返す。人が書いたもの(概要など)は前のまま。s は変えない。
+// dirs は登録した全アプリのフォルダ。
+func Rescan(s *AppStatus, dirs []string) *AppStatus {
+	a := &App{Name: s.Name, Dir: s.Dir, Missing: !isDir(s.Dir)}
 	out := *s
-	out.Error, out.Git = "", nil
-	missing := !isDir(s.Dir)
-	if !missing && !isRepo(s.Dir) {
-		out.Group = out.group(time.Now())
-		return &out
+	out.Error, out.Git, out.LastActivity = "", nil, nil
+	now := time.Now()
+	files := func() error {
+		a.markNested(dirs)
+		a.scanFiles()
+		a.scanSetup()
+		return nil
 	}
-	out.LastActivity = nil
-	out.scanWork(&App{Dir: s.Dir, Missing: missing, GitInfo: gitRemote(s.Dir)}, time.Now())
+	work := func() error {
+		out.scanWork(a, now)
+		return nil
+	}
+	if !a.Missing {
+		a.GitInfo = gitState(a.Dir)
+	}
+	if a.Git {
+		together(files, work)
+	} else { // 最後に動いた日を、ファイルから調べる
+		files()
+		work()
+	}
+	out.setFiles(a)
+	if out.Error == "" {
+		out.Group = out.group(now) // 新しい課題で決め直す
+	}
 	return &out
 }
 
-// NewDetail は s のアプリを詳しく調べる。
-func NewDetail(s *AppStatus) (*Detail, error) {
-	app := Rescan(s)
+// NewDetail は s のアプリを詳しく調べる。dirs は Rescan と同じ。
+func NewDetail(s *AppStatus, dirs []string) (*Detail, error) {
+	app := Rescan(s, dirs)
 	d := &Detail{App: app, Graph: &Graph{Lanes: []Lane{}}, Work: []File{}, Push: []File{}}
 	g := app.Git
 	if g == nil {
@@ -87,27 +106,32 @@ func NewDetail(s *AppStatus) (*Detail, error) {
 	}
 	// git を何度も起動するので、互いに関わらないものは同時に調べる
 	return d, together(
-		func() (err error) {
-			d.Graph, err = graphOf(s.Dir, g)
-			return
-		},
+		func() error { return d.scanGraph(s.Dir, g) },
 		func() (err error) {
 			d.Work, err = workFiles(s.Dir, g)
 			return
 		},
-		func() error {
-			if g.Unpushed == nil || *g.Unpushed == 0 {
-				return nil
-			}
-			d.Pushes = true
-			from, err := pushedBase(s.Dir)
-			if err != nil {
-				return err
-			}
-			d.Push, err = diffFiles(s.Dir, from, "HEAD")
-			return err
-		},
+		func() error { return d.scanPush(s.Dir, g) },
 	)
+}
+
+func (d *Detail) scanGraph(dir string, g *GitStatus) (err error) {
+	d.Graph, err = graphOf(dir, g)
+	return
+}
+
+func (d *Detail) scanPush(dir string, g *GitStatus) error {
+	d.Push = []File{}
+	if g.Unpushed == nil || *g.Unpushed == 0 {
+		return nil
+	}
+	d.Pushes = true
+	from, err := pushedBase(dir)
+	if err != nil {
+		return err
+	}
+	d.Push, err = diffFiles(dir, from, "HEAD")
+	return err
 }
 
 func together(jobs ...func() error) error {
@@ -149,7 +173,7 @@ func workFiles(dir string, g *GitStatus) ([]File, error) {
 		return []File{}, nil
 	}
 	head := "HEAD"
-	if g.LastCommit == nil {
+	if g.LastCommit == nil && !refExists(dir, head) {
 		var err error
 		if head, err = emptyTree(dir); err != nil {
 			return nil, err

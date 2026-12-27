@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
-import { Group, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
+import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
 import Files from "./Files";
 import Graph from "./Graph";
@@ -28,29 +28,31 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
   const [detail, setDetail] = useState<Detail | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
-  const [fetching, setFetching] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState<Part[]>([]); // 調べ直している欄
   const [picked, setPicked] = useState("");
   const pickedNow = useRef("");
   const [asking, setAsking] = useState<"" | "edit" | "remove">(""); // 登録の変更か削除を聞いている
   const [commit, setCommit] = useState<CommitDetail | null>(null);
   const turn = useRef(0); // 後から頼んだものだけを使う
+  const shown = useRef(true); // まだこのアプリを出しているか
 
-  const show = useCallback(
-    async (ask: () => PromiseLike<Detail | null>) => {
-      const mine = ++turn.current;
-      const d = await ask();
+  const load = useCallback(async () => {
+    const mine = ++turn.current;
+    setLoading(true);
+    try {
+      const d = await api.Detail(app.name);
       if (!d || mine !== turn.current) return;
       setDetail(d);
-      setVersion(mine);
+      setVersion((v) => v + 1);
       setError("");
       if (d.app) onApp(d.app);
-    },
-    [onApp],
-  );
-
-  const load = useCallback(() => {
-    show(() => api.Detail(app.name)).catch((e) => setError(message(e)));
-  }, [show, app.name]);
+    } catch (e) {
+      if (mine === turn.current) setError(message(e));
+    } finally {
+      if (mine === turn.current) setLoading(false);
+    }
+  }, [app.name, onApp]);
 
   useEffect(() => {
     load();
@@ -59,22 +61,39 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
     };
   }, [load, generated]);
 
-  // ほかのアプリで直して戻ってきたら、調べ直す
   useEffect(() => {
-    window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
-  }, [load]);
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
-  const fetchOrigin = async () => {
-    setFetching(true);
+  // 1つの欄だけを調べ直す。origin との差は、origin から取得してから
+  const update = async (part: Part) => {
+    setUpdating((p) => [...p, part]);
     try {
-      await show(() => api.Fetch(app.name));
+      if (part === Part.PartOrigin && app.git?.remote) {
+        // 取得できなくても、手元で変わった分は出す
+        await api.Fetch(app.name).catch((e) => shown.current && onNotice(message(e)));
+      }
+      if (!shown.current) return;
+      const d = await api.Update(app.name, part);
+      if (!d || !shown.current) return;
+      setDetail((old) => (old ? { ...old, app: d.app, work: d.work ?? old.work, graph: d.graph ?? old.graph, ...(d.push && { push: d.push, pushes: d.pushes }) } : old));
+      if (d.work || d.push) setVersion((v) => v + 1);
+      if (d.app) onApp(d.app);
     } catch (e) {
-      onNotice(message(e));
+      if (shown.current) onNotice(message(e));
     } finally {
-      setFetching(false);
+      setUpdating((p) => p.filter((x) => x !== part));
     }
   };
+  const updateButton = (part: Part, hint: string) => (
+    <button className={"update" + (updating.includes(part) ? " busy" : "")} onClick={() => update(part)} disabled={loading || updating.includes(part)} aria-label={hint} title={hint}>
+      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M13.2 6.2A5.5 5.5 0 1 0 13.5 8.6M13.5 2.6V6.4H9.7" /></svg>
+    </button>
+  );
+  const fetching = updating.includes(Part.PartOrigin) && !!app.git?.remote;
 
   const pick = (hash: string) => {
     const next = hash === picked ? "" : hash;
@@ -150,7 +169,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
       {asking === "remove" && <Remove app={app} onDone={onRemoved} onCancel={() => setAsking("")} />}
 
       {(error || app.group === Group.Error) && (
-        <div className="error" role="alert"><strong>{t.scanFailed}</strong><span>{error || app.error}</span></div>
+        <div className="error" role="alert"><strong>{t.scanFailed}</strong><span>{error || app.error}</span><button className="link" onClick={load} disabled={loading}>{t.retry}</button></div>
       )}
 
       {g && (
@@ -158,12 +177,10 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           <div className="heading">
             <h2>{t.originTitle}</h2>
             <span className="strong">{originText(app)}</span>
-            {g.remote && (
-              <div className="fetch end">
-                <span className={oldFetch ? "dirty" : ""}>{g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>
-                <button className="button tiny" onClick={fetchOrigin} disabled={fetching}>{fetching ? t.fetching : t.fetch}</button>
-              </div>
-            )}
+            <div className="fetch end">
+              {g.remote && <span className={oldFetch && !fetching ? "dirty" : ""}>{fetching ? t.fetching : g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>}
+              {updateButton(Part.PartOrigin, g.remote ? t.updateOrigin : t.updateGraph)}
+            </div>
           </div>
           {!detail && !error && <p className="loading">{t.scanning}</p>}
           {detail?.graph && (detail.graph.lanes ?? []).length > 0 && (
@@ -199,6 +216,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
               <div className="heading">
                 <h2 className={work.length ? "dirty" : ""}>{t.uncommitted}</h2>
                 <span>{work.length ? total(work) : t.none}</span>
+                {updateButton(Part.PartWork, t.updateWork)}
               </div>
               {work.length > 0 && <Files app={app.name} source="work" files={work} version={version} />}
             </section>
@@ -217,7 +235,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
         <div>
           {setup.length > 0 && (
             <section>
-              <div className="heading"><h2>{t.setupTitle}</h2></div>
+              <div className="heading"><h2>{t.setupTitle}</h2>{updateButton(Part.PartSetup, t.updateSetup)}</div>
               <dl className="setup">{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
             </section>
           )}
@@ -225,6 +243,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
             <section>
               <div className="heading">
                 <h2>{t.branchesTitle}</h2>
+                {updateButton(Part.PartBranches, t.updateBranches)}
               </div>
               <ul className="list">
                 {branches.map((b) => (
@@ -249,7 +268,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           )}
           {todos.length === 0 && (
             <section>
-              <div className="heading"><h2>TODO.md</h2><span>{t.none}</span></div>
+              <div className="heading"><h2>TODO.md</h2><span>{t.none}</span>{updateButton(Part.PartTodos, t.updateTodos)}</div>
             </section>
           )}
           {todos.map((f) => (
@@ -257,6 +276,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
               <div className="heading">
                 <h2>{todos.length > 1 ? `TODO.md (${f.label})` : "TODO.md"}</h2>
                 <span>{f.free ? t.free : t.left(f.items?.length ?? 0)}</span>
+                {updateButton(Part.PartTodos, t.updateTodos)}
               </div>
               <ul className="list">
                 {[...(f.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
