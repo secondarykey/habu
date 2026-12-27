@@ -10,7 +10,8 @@ const GAP = 14; // 名前と名前の間
 type Placed = { node: Node; x: number; y: number; w: number; h: number; tone: string };
 
 const textWidth = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0xff ? 11 : 6.4), 0);
-const labelWidth = (n: Node | undefined) => (n?.refs?.length ? textWidth(n.refs.join(" ")) : 0);
+const labelOf = (n: Node) => [n.refs?.join(" "), n.merged?.length && `${n.merged.join(" ")} を取り込み`].filter(Boolean).join("・");
+const labelWidth = (n: Node | undefined) => (n ? textWidth(labelOf(n)) : 0);
 
 const toneOf = (lane: Lane, n: Node) => (!n.local ? "shared" : lane.kind === "head" ? "push" : lane.kind === "worktree" ? "danger" : "branch");
 
@@ -78,7 +79,7 @@ export default function Graph({ data, picked, remote, onPick }: Props) {
             </svg>
             {placed.map(({ node, x, y, w, h, tone }, i) => (
               <div key={i}>
-                {!!node.refs?.length && <span className="ref" style={{ left: x, top: y - 28 }}>{node.refs.join(" ")}</span>}
+                {labelOf(node) && <span className="ref" style={{ left: x, top: y - 28 }}>{labelOf(node)}</span>}
                 {node.fold ? (
                   <span className={"node fold " + tone} style={{ left: x - w / 2, top: y - h / 2, width: w, height: h }} title={`${node.commits} コミットをまとめています`}>
                     +{node.commits}

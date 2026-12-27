@@ -7,6 +7,7 @@ package status
 
 import (
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -36,6 +37,7 @@ type Node struct {
 	Fold    bool     `json:"fold"`
 	Local   bool     `json:"local"` // origin のどのブランチにも無い
 	Refs    []string `json:"refs"`
+	Merged  []string `json:"merged"` // マージで取り込んだコミットに付いているタグ。取り込んだマージの点に出す
 	Commit  *Commit  `json:"commit"`
 }
 
@@ -60,9 +62,19 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	for i, h := range chain {
 		index[h] = i
 	}
-	refs, err := graphRefs(dir, g)
+	refs := graphRefs(dir, g)
+	merged := map[string][]string{} // Node.Merged。コミットの完全なハッシュ → タグ
+	onChain := func(h string) bool { _, ok := index[h]; return ok }
+	// 線の上で一番新しいタグと、取り込んだものも含めて一番新しいタグ
+	onLine, _ := git(dir, "describe", "--tags", "--abbrev=0", "--first-parent", "HEAD") // タグが無ければ失敗する
+	newest, err := newestTag(dir, "--merged", "HEAD")
 	if err != nil {
 		return nil, err
+	}
+	for _, tag := range []string{onLine, newest} {
+		if err := placeTag(dir, tag, "HEAD", onChain, refs, merged); err != nil {
+			return nil, err
+		}
 	}
 
 	// どこまでさかのぼるか。origin との境目・origin のブランチ・分かれ目が入る所まで
@@ -86,9 +98,11 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		}
 		reach(n)
 	}
-	for h := range refs {
-		if i, ok := index[h]; ok {
-			reach(i)
+	for _, names := range []map[string][]string{refs, merged} {
+		for h := range names {
+			if i, ok := index[h]; ok {
+				reach(i)
+			}
 		}
 	}
 
@@ -163,7 +177,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		keep[i] = true
 	}
 	for i, it := range items {
-		if refs[it.hash] != nil || i+1 < len(items) && !it.local && items[i+1].local {
+		if refs[it.hash] != nil || merged[it.hash] != nil || i+1 < len(items) && !it.local && items[i+1].local {
 			keep[i] = true
 		}
 	}
@@ -195,9 +209,18 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		if err != nil {
 			return nil, err
 		}
+		// このブランチにだけあるタグの、一番新しいもの
+		tag, err := newestTag(dir, "--merged", b.head, "--no-merged", "HEAD")
+		if err != nil {
+			return nil, err
+		}
+		on := func(h string) bool { return slices.ContainsFunc(items, func(x chainItem) bool { return x.hash == h }) }
+		if err := placeTag(dir, tag, b.head, on, refs, merged); err != nil {
+			return nil, err
+		}
 		keep := map[int]bool{}
-		for i := len(items) - 1; i >= 0 && i >= len(items)-graphBranch; i-- {
-			keep[i] = true
+		for i, it := range items {
+			keep[i] = i >= len(items)-graphBranch || refs[it.hash] != nil || merged[it.hash] != nil
 		}
 		b.lane.Nodes, _ = foldItems(items, keep, refs)
 		if b.at < len(chain) {
@@ -205,19 +228,21 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		}
 		lanes = append(lanes, b.lane)
 	}
+	for _, l := range lanes {
+		for i := range l.Nodes {
+			l.Nodes[i].Merged = merged[l.Nodes[i].Hash]
+		}
+	}
 	out.Lanes = lanes
 	return out, fillCommits(dir, lanes)
 }
 
 // graphRefs は点に付ける名前。コミットの完全なハッシュ → 名前。
-// ブランチの名前は origin との差に関わるものだけにし、タグは HEAD から見て一番新しいものだけを出す。
-func graphRefs(dir string, g *GitStatus) (map[string][]string, error) {
+// ブランチの名前は origin との差に関わるものだけにする。タグは placeTag で足す。
+func graphRefs(dir string, g *GitStatus) map[string][]string {
 	out := map[string][]string{}
 	base := defaultBranch(dir)
 	names := []string{"refs/remotes/" + g.Upstream, "refs/remotes/" + base, "refs/heads/" + strings.TrimPrefix(base, "origin/")}
-	if tag, err := git(dir, "describe", "--tags", "--abbrev=0", "--first-parent", "HEAD"); err == nil && tag != "" {
-		names = append(names, "refs/tags/"+tag)
-	}
 	done := map[string]bool{"refs/remotes/": true, "refs/heads/": true, "refs/heads/" + g.Branch: true}
 	for _, n := range names {
 		if done[n] {
@@ -229,7 +254,51 @@ func graphRefs(dir string, g *GitStatus) (map[string][]string, error) {
 			out[h] = append(out[h], short)
 		}
 	}
-	return out, nil
+	return out
+}
+
+// newestTag は filter に当てはまる、一番新しいタグ。無ければ空。
+// (git describe はコミットの日時をもとに近さを見積もるので、マージの先のタグは選び損ねることがある)
+func newestTag(dir string, filter ...string) (string, error) {
+	s, err := gitRaw(dir, append([]string{"tag", "--sort=-creatordate"}, filter...)...)
+	tag, _, _ := strings.Cut(s, "\n")
+	return strings.TrimSpace(tag), err
+}
+
+// placeTag は tag と、同じコミットに付いているほかのタグを、head の線の点に付ける。onChain はその線の上のコミットか。
+// 線の上のコミットに付いていれば refs に、マージで取り込んだ側に付いていれば、取り込んだマージの merged に入れる。
+func placeTag(dir, tag, head string, onChain func(string) bool, refs, merged map[string][]string) error {
+	if tag == "" {
+		return nil
+	}
+	s, err := gitRaw(dir, "rev-parse", "refs/tags/"+tag+"^{commit}")
+	if err != nil {
+		return err
+	}
+	at, to := strings.TrimSpace(s), refs
+	if s, err = gitRaw(dir, "tag", "--points-at", at, "--sort=-version:refname"); err != nil {
+		return err
+	}
+	tags := strings.Fields(s)
+	if !onChain(at) {
+		if s, err = gitRaw(dir, "rev-list", "--topo-order", "--ancestry-path", at+".."+head); err != nil {
+			return err
+		}
+		at = ""
+		for _, h := range strings.Fields(s) { // 新しい順なので、最後に残るのが、初めて取り込んだマージ
+			if onChain(h) {
+				at = h
+			}
+		}
+		if at == "" {
+			return nil
+		}
+		to = merged
+	}
+	if !slices.Contains(to[at], tags[0]) {
+		to[at] = append(to[at], tags...)
+	}
+	return nil
 }
 
 // chainItems は head から最初の親をたどった線を、古い順に返す。not より前は見ない。

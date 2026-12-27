@@ -369,6 +369,11 @@ export interface Node {
      */
     "local": boolean;
     "refs": string[] | null;
+
+    /**
+     * マージで取り込んだコミットに付いているタグ。取り込んだマージの点に出す
+     */
+    "merged": string[] | null;
     "commit": Commit | null;
 }
 

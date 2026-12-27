@@ -37,6 +37,9 @@ func draw(g *Graph) (out []string) {
 			if len(n.Refs) > 0 {
 				x += "{" + strings.Join(n.Refs, " ") + "}"
 			}
+			if len(n.Merged) > 0 {
+				x += "<" + strings.Join(n.Merged, " ") + ">"
+			}
 			s += " " + x
 		}
 		out = append(out, s)
@@ -140,6 +143,46 @@ func TestGraphOriginAhead(t *testing.T) {
 	wantGraph(t, detail(t, dir),
 		"head features: m1 m2 m3{main} f1{origin/features} f2*",
 		"origin origin/main <3: PR{origin/main}")
+}
+
+// main のマージに付けたタグが、枝が分かれているあいだは main の線に、取り込んだあとはマージの点に出ること
+func TestGraphTags(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
+	gitAt(t, dir, 3, "commit", "-q", "--allow-empty", "-m", "f1")
+	gitAt(t, dir, 1, "tag", "v1")
+	commits(t, dir, "f2")
+	gitAt(t, dir, 1, "push", "-q", "-u", "origin", "features")
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	gitAt(t, dir, 2, "merge", "-q", "--no-ff", "-m", "PR", "features")
+	gitAt(t, dir, 1, "tag", "v2")
+	gitAt(t, dir, 1, "tag", "starter-v1")
+	commits(t, dir, "p1", "p2", "p3", "p4", "p5")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	gitAt(t, dir, 1, "switch", "-q", "features")
+	commits(t, dir, "f3")
+	wantGraph(t, detail(t, dir),
+		"head features: m2 m3 f1{v1} f2{origin/features} f3*",
+		"origin origin/main <3: PR{v2 starter-v1} [+2] p3 p4 p5{origin/main main}")
+
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge main", "main")
+	commits(t, dir, "f4", "f5", "f6", "f7", "f8")
+	wantGraph(t, detail(t, dir), "head features: f1{v1} f2{origin/features} f3* merge main*<v2 starter-v1> f4* f5* f6* f7* f8*")
+
+	// 取り込んだ側の、さらに奥のマージに付いたタグ
+	gitAt(t, dir, 1, "switch", "-q", "-c", "next")
+	commits(t, dir, "n1")
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	gitAt(t, dir, 1, "switch", "-q", "-c", "hotfix")
+	commits(t, dir, "h1")
+	gitAt(t, dir, 1, "tag", "v3")
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge hotfix", "hotfix")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	gitAt(t, dir, 1, "switch", "-q", "next")
+	if got := strings.Join(draw(detail(t, dir).Graph), "\n"); !strings.Contains(got, " merge hotfix(2){origin/main main}<v3>") {
+		t.Error(got)
+	}
 }
 
 func TestGraphNoOrigin(t *testing.T) {
