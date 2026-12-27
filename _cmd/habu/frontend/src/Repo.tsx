@@ -7,7 +7,7 @@ import Fold from "./Fold";
 import Graph from "./Graph";
 import { Edit, Remove } from "./Register";
 import { t } from "./text";
-import TodoList, { AddTodo, editable, sorted, type OnTodo } from "./TodoList";
+import TodoList, { AddTodo, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
 import { AGENTS_MAX, AGENTS_WARN, baseName, kb, message, stamp, unmerged, unpushed, versions, when, workflows, worktrees } from "./view";
 
@@ -124,6 +124,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
   };
   const g = app.git;
   const todos = app.todos ?? [];
+  const noTodo = !todos.some((f) => f.label === app.name); // すぐ下に TODO.md が無い(中のフォルダにはあるかもしれない)
   const trees = worktrees(app);
   const branches = unmerged(app);
   const setup = [
@@ -281,17 +282,22 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               </ul>
             </Fold>
           )}
-          {todos.length === 0 && <Fold title="TODO.md" summary={<span>{t.none}</span>} action={updateButton(Part.PartTodos, t.updateTodos)} />}
+          {noTodo && (
+            <Fold title="TODO.md" path={todos.length ? app.name : ""} opened={!todos.length} summary={<span>{t.none}</span>} action={updateButton(Part.PartTodos, t.updateTodos)}>
+              {app.group !== Group.Error && <AddTodo app={app} on={on} />}
+            </Fold>
+          )}
           {todos.map((f) => (
             <Fold
               key={f.file}
               title="TODO.md"
-              path={todos.length > 1 ? f.label : ""}
+              path={todos.length > 1 || noTodo ? f.label : ""}
               opened
-              summary={<span>{f.free ? t.free : t.left(f.items?.length ?? 0)}</span>}
+              summary={<>{!f.free && <span>{t.left(f.items?.length ?? 0)}</span>}{(f.free || listless(f)) && <span className="dirty">{t.free}</span>}</>}
               action={updateButton(Part.PartTodos, t.updateTodos)}
             >
-              {f.free ? <p className="none">{t.freeOpen}</p> : <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}
+              {(f.free || listless(f)) && <p className="none">{t.freeHint}</p>}
+              {!f.free && <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}
               {editable(f) && <AddTodo app={app} todo={f} on={on} />}
               <button className="more" onClick={() => api.OpenTodo(app.name, f.file).catch((e) => onNotice(message(e)))}>{t.openTodo}</button>
             </Fold>

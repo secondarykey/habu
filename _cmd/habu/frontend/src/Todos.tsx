@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
-import TodoList, { AddTodo, editable, sorted, type OnTodo } from "./TodoList";
+import TodoList, { AddTodo, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
 import { doingTodos, message, todoCount } from "./view";
 
@@ -122,6 +122,7 @@ function TodoFile({ app, todo, items, all, on, onSelect, onOpen }: FileProps) {
         <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
         <Sub app={app} todo={todo} />
         <span>{t.items(items.length)}{!usual(app.state) && ` · ${app.state}`}</span>
+        {listless(todo) && <span className="dirty" title={t.freeHint}>{t.free}</span>}
         <span className="end buttons">
           {editable(todo) && <button className="button tiny" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t.todoAdd}</button>}
           <button className="button tiny" onClick={onOpen}>{t.openTodo}</button>

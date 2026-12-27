@@ -47,6 +47,13 @@ export function Commit(app: string, hash: string): $CancellablePromise<status$0.
 }
 
 /**
+ * CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作る。
+ */
+export function CreateTodo(app: string, text: string): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(493662410, app, text);
+}
+
+/**
  * Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。
  */
 export function Detail(app: string): $CancellablePromise<status$0.Detail | null> {

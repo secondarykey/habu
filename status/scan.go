@@ -36,10 +36,13 @@ func (a *App) scanAgents() {
 	}
 }
 
+// todoNames は課題のファイルの名前。先にあるものを使う
+var todoNames = []string{"TODO.md", "todo.md", "Todo.md"}
+
 func (a *App) scanTodos() {
 	dir := a.Dir
 	addTodo := func(sub string) {
-		for _, f := range []string{"TODO.md", "todo.md", "Todo.md"} {
+		for _, f := range todoNames {
 			p := filepath.Join(dir, filepath.FromSlash(sub), f)
 			if _, err := os.Stat(p); err == nil {
 				t := &TodoFile{Label: a.Name, File: p}

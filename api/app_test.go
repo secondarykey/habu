@@ -434,6 +434,21 @@ func TestEditTodo(t *testing.T) {
 		t.Error("2度戻した")
 	}
 
+	// 無ければ作り、元に戻すと消える
+	if err := os.Remove(todo.File); err != nil {
+		t.Fatal(err)
+	}
+	made, err := a.CreateTodo(app, "初めの課題")
+	if err != nil || !slices.Equal(texts(made), []string{"初めの課題"}) {
+		t.Fatalf("%+v, %v", made, err)
+	}
+	if back, err := a.UndoTodo(made.Undo); err != nil || len(back.App.Todos) != 0 {
+		t.Fatalf("%+v, %v", back, err)
+	}
+	if _, err := a.CreateTodo(app, "初めの課題"); err != nil {
+		t.Fatal(err)
+	}
+
 	other := filepath.Join(filepath.Dir(todo.File), "README.md")
 	write(t, other, "| ⬜ | x |\n")
 	if _, err := a.RemoveTodo(app, other, todo.Items[0].TodoRef); err == nil {

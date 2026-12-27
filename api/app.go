@@ -317,6 +317,15 @@ func (a *App) AddTodo(app, file string, place int, title, text string) (*TodoEdi
 	return a.editTodo(app, file, "足しました", func() (*status.TodoChange, error) { return status.AddTodo(file, place, title, text) })
 }
 
+// CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作る。
+func (a *App) CreateTodo(app, text string) (*TodoEdited, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	return a.editTodo(app, "", "作りました", func() (*status.TodoChange, error) { return status.CreateTodo(s.Dir, text) })
+}
+
 // SetTodo は課題の文を書き換える。
 func (a *App) SetTodo(app, file string, ref status.TodoRef, text string) (*TodoEdited, error) {
 	return a.editTodo(app, file, "書き換えました", func() (*status.TodoChange, error) { return status.SetTodo(file, ref, text) })
@@ -343,13 +352,15 @@ func (a *App) UndoTodo(id int) (*TodoEdited, error) {
 	return a.editTodo(u.app, u.change.File, "元に戻しました", func() (*status.TodoChange, error) { return nil, u.change.Undo() })
 }
 
-// editTodo は edit で file を書き換え、app の課題を調べ直す。
+// editTodo は edit で file を書き換え(空なら新しく作り)、app の課題を調べ直す。
 func (a *App) editTodo(app, file, done string, edit func() (*status.TodoChange, error)) (*TodoEdited, error) {
 	out := &TodoEdited{}
 	// 書き換える前の課題を、あとから画面に出さないように、同じアプリを調べている間は待つ
 	d, err := a.detail(app, func(s *status.AppStatus, dirs []string) (*status.Detail, error) {
-		if err := checkTodo(s, file); err != nil {
-			return nil, err
+		if file != "" {
+			if err := checkTodo(s, file); err != nil {
+				return nil, err
+			}
 		}
 		c, err := edit()
 		if err != nil {
@@ -364,7 +375,7 @@ func (a *App) editTodo(app, file, done string, edit func() (*status.TodoChange, 
 			out.Undo = a.undoID
 		}
 		a.mu.Unlock()
-		log.Info("TODO.md: "+done, "name", app, "file", file)
+		log.Info("TODO.md: "+done, "name", app)
 		return status.UpdatePart(s, status.PartTodos, dirs)
 	})
 	if err != nil {

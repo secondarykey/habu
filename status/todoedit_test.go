@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 const table = "# TODO\n\n状態: ⬜ 未着手 / 🔧 作業中\n\n| | 課題 | 資料 |\n|---|---|---|\n| ⬜ | 一つ目 | [資料](a.md) |\n| 🔧 | `a\\|b` を直す | |\n| ✅ | 終わった | |\n"
@@ -145,6 +147,48 @@ func TestAddTodo(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+func TestCreateTodo(t *testing.T) {
+	t.Cleanup(func() { lang.Set(lang.Japanese) })
+	for _, language := range []string{lang.Japanese, lang.English} {
+		lang.Set(language)
+		dir := t.TempDir()
+		file := filepath.Join(dir, "TODO.md")
+		if _, err := CreateTodo(dir, " "); err == nil || isFile(file) {
+			t.Error("空の課題で作った")
+		}
+		c, err := CreateTodo(dir, "一つ目|の\n課題")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := NewTodo() + "| ⬜ | 一つ目\\|の 課題 | |\n"; read(t, file) != want {
+			t.Errorf("%q", read(t, file))
+		}
+		// 作ったものに続けて足せて、先頭の決まりのとおり、済んだら消えること
+		var f TodoFile
+		if parseTodo(file, &f); f.Kind != "table" || len(f.Items) != 1 || len(f.Places) != 1 || !f.Drop {
+			t.Errorf("%s: %+v", language, f)
+		}
+		if _, err := CreateTodo(dir, "二つ目"); err == nil {
+			t.Error("もうあるのに作った")
+		}
+		if err := c.Undo(); err != nil || isFile(file) {
+			t.Errorf("元に戻らない: %v", err)
+		}
+		if c, err = CreateTodo(dir, "一つ目"); err != nil {
+			t.Fatal(err)
+		}
+		write(t, file, read(t, file)+"書き足した\n")
+		if err := c.Undo(); err == nil || !isFile(file) {
+			t.Error("書き足したものを消した")
+		}
+	}
+}
+
+func isFile(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
 
 // 調べたあとでほかが書き換えたら、その課題は触らない。関係ない行が増えただけなら書き換える
 func TestEditTodoChanged(t *testing.T) {

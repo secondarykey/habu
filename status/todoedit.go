@@ -25,6 +25,7 @@ type TodoRef struct {
 type TodoChange struct {
 	File          string
 	before, after []byte
+	created       bool // ファイルを新しく作った
 }
 
 // errTodoChanged は、調べたあとで TODO.md が変わっていた。
@@ -46,6 +47,57 @@ func TodoSource(file string, ref TodoRef) (string, error) {
 	return text, nil
 }
 
+// NewTodo は、新しく作る TODO.md の、課題の前まで。書き方の決まりも入れておき、誰がどの道具で足しても同じ形になるようにする。
+// habu-cli の rules.md にも同じ形を載せている。
+func NewTodo() string {
+	return lang.T(`# TODO
+
+課題は下の表に1行ずつ書く。詳しい説明は表に書かず、資料の欄からリンクする。済んだら行を消す。
+
+状態: ⬜ 未着手 / 🔧 作業中
+
+| | 課題 | 資料 |
+|---|---|---|
+`, `# TODO
+
+Write one to-do per row in the table below. Keep details out of the table and link to them in the Docs column. Delete the row when it is done.
+
+Status: ⬜ Not started / 🔧 In progress
+
+| | To-do | Docs |
+|---|---|---|
+`)
+}
+
+// CreateTodo は、TODO.md の無いフォルダ dir に、課題が1つ入った TODO.md を作る。
+func CreateTodo(dir, text string) (*TodoChange, error) {
+	text, err := rowText(text)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range todoNames {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+			return nil, errTodoChanged()
+		}
+	}
+	c := &TodoChange{File: filepath.Join(dir, todoNames[0]), after: []byte(NewTodo() + todoRow(text, 3) + "\n"), created: true}
+	f, err := os.OpenFile(c.File, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	_, err = f.Write(c.after)
+	if err := errors.Join(err, f.Close()); err != nil {
+		os.Remove(c.File)
+		return nil, err
+	}
+	return c, nil
+}
+
+// todoRow は新しい課題の行。cells は列の数。
+func todoRow(text string, cells int) string {
+	return "| ⬜ | " + text + " |" + strings.Repeat(" |", cells-2)
+}
+
 // AddTodo は課題を足す。place は足す所(Todo.Places の番号)で、title はその見出し。
 func AddTodo(file string, place int, title, text string) (*TodoChange, error) {
 	return editTodo(file, func(d *todoDoc) (*todoPatch, error) {
@@ -59,7 +111,7 @@ func AddTodo(file string, place int, title, text string) (*TodoChange, error) {
 				return nil, err
 			}
 			return &todoPatch{at: p.at, end: p.at, text: text, open: true,
-				lines: []string{"| ⬜ | " + text + " |" + strings.Repeat(" |", p.cells-2)}}, nil
+				lines: []string{todoRow(text, p.cells)}}, nil
 		}
 		text, err := boxText(text)
 		if err != nil {
@@ -140,8 +192,16 @@ func remove(e *todoEntry) (*todoPatch, error) {
 	return &todoPatch{at: e.at, end: e.end}, nil
 }
 
-// Undo は書き換える前に戻す。書き換えたあとで何か変わっていたら戻さない。
+// Undo は書き換える前に戻す。新しく作ったものなら消す。書き換えたあとで何か変わっていたら戻さない。
 func (c *TodoChange) Undo() error {
+	if c.created {
+		if b, err := os.ReadFile(c.File); err != nil {
+			return err
+		} else if !bytes.Equal(b, c.after) {
+			return errTodoChanged()
+		}
+		return os.Remove(c.File)
+	}
 	return replaceTodo(c.File, c.after, c.before)
 }
 

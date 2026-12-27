@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/secondarykey/habu/status"
@@ -48,6 +49,20 @@ func TestRunStatus(t *testing.T) {
 	}
 	if code, _ := run(); code != 0 {
 		t.Errorf("画面に出す: %d", code)
+	}
+}
+
+// 決まりに載せた TODO.md の形が、画面から作るものと同じこと
+func TestRulesTodo(t *testing.T) {
+	want := ""
+	for _, l := range strings.SplitAfter(status.NewTodo(), "\n") {
+		if strings.TrimSpace(l) != "" {
+			l = "  " + l
+		}
+		want += l
+	}
+	if !strings.Contains(strings.ReplaceAll(rules, "\r\n", "\n"), "```markdown\n"+want) {
+		t.Errorf("rules.md に無い:\n%s", want)
 	}
 }
 

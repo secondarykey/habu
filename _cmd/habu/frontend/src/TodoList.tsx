@@ -13,6 +13,9 @@ export type OnTodo = {
 /** 画面から書き換えられる形(表とチェックボックス)か */
 export const editable = (todo: Todo) => (todo.places ?? []).length > 0;
 
+/** 読んだが、画面から直せる一覧が無い。前の版が調べた結果には places が無いので、分からないものは含めない */
+export const listless = (todo: Todo) => !!todo.places && !editable(todo);
+
 /** 作業中を先にした課題 */
 export const sorted = (items: TodoLine[]) => [...items].sort((a, b) => Number(b.doing) - Number(a.doing));
 
@@ -109,18 +112,19 @@ function Editor({ text, busy, oneLine, onChange, onSave, onCancel }: EditorProps
   );
 }
 
-type AddProps = { app: AppStatus; todo: Todo; focus?: boolean; on: OnTodo; onAdded?: () => void };
+type AddProps = { app: AppStatus; todo?: Todo; focus?: boolean; on: OnTodo; onAdded?: () => void };
 
-/** 課題を1つ足す欄 */
+/** 課題を1つ足す欄。todo が無ければ、TODO.md を新しく作る */
 export function AddTodo({ app, todo, focus, on, onAdded }: AddProps) {
   const [busy, run] = useEdit(app, on);
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState(0);
-  const places = todo.places ?? [];
+  const places = todo?.places ?? [];
   const place = chosen < places.length ? chosen : 0;
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    if (!(await run(() => api.AddTodo(app.name, todo.file, place, places[place], text), t.todoAdded))) return;
+    const done = await (todo ? run(() => api.AddTodo(app.name, todo.file, place, places[place], text), t.todoAdded) : run(() => api.CreateTodo(app.name, text), t.todoCreated));
+    if (!done) return;
     setText("");
     onAdded?.();
   };
