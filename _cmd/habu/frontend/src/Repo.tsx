@@ -214,27 +214,6 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
           {!g && app.group === Group.NoGit && <p className="none">Git で管理していません。</p>}
         </div>
         <div>
-          {todos.length === 0 && (
-            <section>
-              <div className="heading"><h2>TODO.md</h2><span>ありません</span></div>
-            </section>
-          )}
-          {todos.map((t) => (
-            <section key={t.file}>
-              <div className="heading">
-                <h2>{todos.length > 1 ? `TODO.md(${t.label})` : "TODO.md"}</h2>
-                <span>{t.free ? "自由な書き方なので、ファイルを直接見てください" : `残り ${t.items?.length ?? 0} 件`}</span>
-              </div>
-              <ul className="list">
-                {[...(t.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
-                  <li key={i.number}>
-                    <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? "作業中" : i.number}</span>
-                    <span className="wrap">{i.text}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
           {setup.length > 0 && (
             <section>
               <div className="heading"><h2>版とビルド</h2></div>
@@ -267,6 +246,27 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
               </ul>
             </section>
           )}
+          {todos.length === 0 && (
+            <section>
+              <div className="heading"><h2>TODO.md</h2><span>ありません</span></div>
+            </section>
+          )}
+          {todos.map((t) => (
+            <section key={t.file}>
+              <div className="heading">
+                <h2>{todos.length > 1 ? `TODO.md(${t.label})` : "TODO.md"}</h2>
+                <span>{t.free ? "自由な書き方なので、ファイルを直接見てください" : `残り ${t.items?.length ?? 0} 件`}</span>
+              </div>
+              <ul className="list">
+                {[...(t.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
+                  <li key={i.number}>
+                    <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? "作業中" : i.number}</span>
+                    <span className="wrap">{i.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       </div>
     </div>
