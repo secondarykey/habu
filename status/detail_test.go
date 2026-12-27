@@ -20,6 +20,9 @@ func draw(g *Graph) (out []string) {
 		if l.From >= 0 {
 			s += fmt.Sprintf(" <%d", l.From)
 		}
+		if l.Into >= 0 {
+			s += fmt.Sprintf(" >%d", l.Into)
+		}
 		s += ":"
 		for _, n := range l.Nodes {
 			x := ""
@@ -36,9 +39,6 @@ func draw(g *Graph) (out []string) {
 			}
 			if len(n.Refs) > 0 {
 				x += "{" + strings.Join(n.Refs, " ") + "}"
-			}
-			if len(n.Merged) > 0 {
-				x += "<" + strings.Join(n.Merged, " ") + ">"
 			}
 			s += " " + x
 		}
@@ -145,7 +145,7 @@ func TestGraphOriginAhead(t *testing.T) {
 		"origin origin/main <3: PR{origin/main}")
 }
 
-// main のマージに付けたタグが、枝が分かれているあいだは main の線に、取り込んだあとはマージの点に出ること
+// main とそのタグが、枝が分かれているあいだも、マージで取り込んだあとも出ること
 func TestGraphTags(t *testing.T) {
 	dir := newRepo(t)
 	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
@@ -167,9 +167,11 @@ func TestGraphTags(t *testing.T) {
 
 	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge main", "main")
 	commits(t, dir, "f4", "f5", "f6", "f7", "f8")
-	wantGraph(t, detail(t, dir), "head features: f1{v1} f2{origin/features} f3* merge main*<v2 starter-v1> f4* f5* f6* f7* f8*")
+	wantGraph(t, detail(t, dir),
+		"head features: f1{v1} f2{origin/features} f3* merge main* f4* f5* f6* f7* f8*",
+		"origin origin/main <1 >3: PR{v2 starter-v1} [+2] p3 p4 p5{origin/main main}")
 
-	// 取り込んだ側の、さらに奥のマージに付いたタグ
+	// main に取り込まれた枝のタグと、main の線がもう届かない古いタグ
 	gitAt(t, dir, 1, "switch", "-q", "-c", "next")
 	commits(t, dir, "n1")
 	gitAt(t, dir, 1, "switch", "-q", "main")
@@ -180,9 +182,11 @@ func TestGraphTags(t *testing.T) {
 	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge hotfix", "hotfix")
 	gitAt(t, dir, 1, "push", "-q", "origin", "main")
 	gitAt(t, dir, 1, "switch", "-q", "next")
-	if got := strings.Join(draw(detail(t, dir).Graph), "\n"); !strings.Contains(got, " merge hotfix(2){origin/main main}<v3>") {
-		t.Error(got)
-	}
+	wantGraph(t, detail(t, dir),
+		"head next: f1{v1} f2 f3* merge main* [+2]* f6* f7* f8* n1*",
+		"origin origin/main <1: merge hotfix(2){origin/main main}",
+		"tagged v2 <1 >3: PR{v2 starter-v1}",
+		"tagged v3 <1: h1{v3}")
 }
 
 func TestGraphNoOrigin(t *testing.T) {

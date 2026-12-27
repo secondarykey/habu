@@ -341,7 +341,7 @@ export interface Lane {
     "name": string;
 
     /**
-     * head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / worktree: どのブランチにも無い worktree のコミット
+     * head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / worktree: どのブランチにも無い worktree のコミット
      */
     "kind": string;
 
@@ -349,6 +349,11 @@ export interface Lane {
      * 先頭の線の何番目の点から分かれたか。先頭の線と、つながっていない線は -1
      */
     "from": number;
+
+    /**
+     * 先頭の線の何番目の点(マージ)で取り込まれたか。取り込まれていなければ -1
+     */
+    "into": number;
 
     /**
      * 古い順
@@ -369,11 +374,6 @@ export interface Node {
      */
     "local": boolean;
     "refs": string[] | null;
-
-    /**
-     * マージで取り込んだコミットに付いているタグ。取り込んだマージの点に出す
-     */
-    "merged": string[] | null;
     "commit": Commit | null;
 }
 
