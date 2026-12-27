@@ -198,7 +198,7 @@ dd { margin: 0; }
 .graph path.push { stroke: var(--push); }
 .graph path.branch { stroke: var(--branch); }
 .graph path.danger { stroke: var(--danger); }
-.ref { position: absolute; transform: translateX(-50%); font-size: 11px; line-height: 14px; color: #d3dce8; white-space: nowrap; }
+.ref { position: absolute; transform: translateX(-50%); font-size: 11px; line-height: 14px; color: #d3dce8; white-space: nowrap; padding: 0 3px; background: var(--panel); }
 .node { display: inline-block; border: 3px solid currentColor; border-radius: 2px; background: var(--panel); }
 .node.shared { border-radius: 50%; color: var(--shared); background: var(--shared); }
 .node.fold { border-width: 1px; border-radius: 10px; background: var(--panel); text-align: center; font-size: 11px; line-height: 18px; }

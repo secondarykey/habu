@@ -1,6 +1,6 @@
 package status
 
-// コミットのグラフ。今のブランチを真ん中の1本にして、そこから分かれているブランチと、origin との境目が分かる分だけを出す。
+// コミットのグラフ。今のブランチの線をもとにして、そこから分かれているブランチと、origin との境目が分かる分だけを出す。
 // origin の既定のブランチ(main)と一番新しいタグは、どこにあるかを見失わないように、マージで取り込んだあとも線を残す。
 //
 // 1本の線は、そのブランチの最初の親をたどったもの(マージで取り込んだコミットは、マージの点の Commits に数える)。
@@ -21,7 +21,8 @@ const (
 )
 
 type Graph struct {
-	Lanes []Lane `json:"lanes"` // 先頭が今のブランチ。残りは分かれた所が新しい順
+	Lanes []Lane `json:"lanes"` // 上から出す順。origin の既定のブランチ(今のブランチの線に収まるときは無い)、今のブランチ、残りは分かれた所が新しい順
+	Head  int    `json:"head"`  // 今のブランチが Lanes の何番目か
 	More  int    `json:"more"`  // 出しきれなかったブランチの数
 }
 
@@ -29,14 +30,14 @@ type Lane struct {
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`  // head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / worktree: どのブランチにも無い worktree のコミット
 	Nodes []Node `json:"nodes"` // 古い順
-	Links []Link `json:"links"` // 先頭の線とのつながり。先頭の線では空
+	Links []Link `json:"links"` // 今のブランチの線とのつながり。今のブランチの線では空
 }
 
-// Link は、線の点と、先頭の線の点とのつながり。
+// Link は、線の点と、今のブランチの線の点とのつながり。
 type Link struct {
 	Node int  `json:"node"` // この線の何番目の点か
-	Head int  `json:"head"` // 先頭の線の何番目の点か
-	Into bool `json:"into"` // この線を、先頭の線がマージした。そうでなければ、先頭の線から分かれたか、この線が先頭の線をマージした
+	Head int  `json:"head"` // 今のブランチの線の何番目の点か
+	Into bool `json:"into"` // この線を、今のブランチの線がマージした。そうでなければ、今のブランチの線から分かれたか、この線が今のブランチの線をマージした
 }
 
 type Node struct {
@@ -240,7 +241,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		out.More = len(branches) - graphLanes
 		branches = branches[:graphLanes]
 	}
-	// main は今のブランチのすぐ下に。残りは、分かれた所が新しい順
+	// main を先頭に。残りは、分かれた所が新しい順
 	sort.SliceStable(branches, func(i, j int) bool {
 		a, b := branches[i], branches[j]
 		if (a.name == base) != (b.name == base) {
@@ -249,7 +250,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		return rel.from[a.items[0].hash] < rel.from[b.items[0].hash]
 	})
 
-	// 線ごとの、点にするものと、先頭の線とのつながり(Link.Node は items の番号、Link.Head は chain の番号)
+	// 線ごとの、点にするものと、今のブランチの線とのつながり(Link.Node は items の番号、Link.Head は chain の番号)
 	keeps, links := make([]map[int]bool, len(branches)), make([][]Link, len(branches))
 	for k, b := range branches {
 		keep := map[int]bool{}
@@ -330,11 +331,16 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		}
 		lanes = append(lanes, Lane{Name: b.name, Kind: b.kind, Nodes: nodes, Links: links[k]})
 	}
+	// ほかのブランチは今のブランチから分かれて下へ出るので、main は重ならないように今のブランチの上に置く
+	if len(branches) > 0 && branches[0].name == base {
+		lanes[0], lanes[1] = lanes[1], lanes[0]
+		out.Head = 1
+	}
 	out.Lanes = lanes
 	return out, fillCommits(dir, lanes)
 }
 
-// relation は、コミットと先頭の線との関係。値は chain の番号(0 が HEAD)で、無ければキーが無い。
+// relation は、コミットと今のブランチの線との関係。値は chain の番号(0 が HEAD)で、無ければキーが無い。
 type relation struct {
 	first map[string]string // 最初の親
 	from  map[string]int    // そのコミットに入っている、線の上の一番新しいコミット
