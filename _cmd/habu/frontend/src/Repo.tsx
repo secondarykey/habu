@@ -129,6 +129,8 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
   ].filter(([, v]) => v);
   const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
   const brief = t.list([...new Set(versions(app).map((v) => v.value)), app.setup?.tag && t.tagIs(app.setup.tag)].filter((x) => !!x).map(String));
+  // 版もタグも技術も無ければ、調べて分かったものの1つ目
+  const other = setup.find(([k]) => k !== "AGENTS.md" || !agents);
   const loose = trees.reduce((n, w) => n + w.looseCommits, 0);
   const changes = trees.reduce((n, w) => n + w.changes, 0);
   const work = detail?.work ?? [];
@@ -232,7 +234,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
             <Fold
               title={t.setupTitle}
               summary={<>
-                <span>{brief || (app.tech ?? []).join(" ")}</span>
+                <span>{brief || (app.tech ?? []).join(" ") || other?.join(" ")}</span>
                 {agents && <span className={agents}>AGENTS.md {kb(app.agents)}</span>}
               </>}
               action={updateButton(Part.PartSetup, t.updateSetup)}
@@ -271,27 +273,27 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
               </ul>
             </Fold>
           )}
-          {todos.length === 0 && (
-            <section>
-              <div className="heading"><h2>TODO.md</h2><span>{t.none}</span>{updateButton(Part.PartTodos, t.updateTodos)}</div>
-            </section>
-          )}
+          {todos.length === 0 && <Fold title="TODO.md" summary={<span>{t.none}</span>} action={updateButton(Part.PartTodos, t.updateTodos)} />}
           {todos.map((f) => (
-            <section key={f.file}>
-              <div className="heading">
-                <h2>{todos.length > 1 ? `TODO.md (${f.label})` : "TODO.md"}</h2>
-                <span>{f.free ? t.free : t.left(f.items?.length ?? 0)}</span>
-                {updateButton(Part.PartTodos, t.updateTodos)}
-              </div>
-              <ul className="list">
-                {[...(f.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
-                  <li key={i.number}>
-                    <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? t.inProgress : i.number}</span>
-                    <span className="wrap">{i.text}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <Fold
+              key={f.file}
+              title="TODO.md"
+              path={todos.length > 1 ? f.label : ""}
+              opened
+              summary={<span>{f.free ? t.free : t.left(f.items?.length ?? 0)}</span>}
+              action={updateButton(Part.PartTodos, t.updateTodos)}
+            >
+              {f.free ? <p className="none">{t.freeOpen}</p> : (f.items ?? []).length > 0 && (
+                <ul className="list">
+                  {[...(f.items ?? [])].sort((a, b) => Number(b.doing) - Number(a.doing)).map((i) => (
+                    <li key={i.number}>
+                      <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? t.inProgress : i.number}</span>
+                      <span className="wrap">{i.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Fold>
           ))}
         </div>
       </div>

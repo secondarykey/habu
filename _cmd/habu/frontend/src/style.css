@@ -273,6 +273,10 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .folding .name.dirty { color: var(--dirty); }
 .folding .name.push { color: var(--push); }
 .folding span:not(.name) { font-weight: 400; }
+.folding.line, .folding.line button { flex-wrap: nowrap; }
+.folding.line button { min-width: 0; }
+.folding.line span { flex: none; white-space: nowrap; }
+.heading .folding .path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; font-family: var(--mono); font-size: 12px; }
 .folding svg { position: absolute; left: 2px; top: 8px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
 .folding svg.open { transform: rotate(90deg); }
 .list { border-top: 1px solid var(--line); }
