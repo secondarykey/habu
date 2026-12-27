@@ -138,6 +138,7 @@ nav p { padding: 12px 10px; font-size: 13px; color: var(--sub); }
 .push { color: var(--push); }
 .danger { color: var(--danger); }
 .heading .dirty { color: var(--dirty); }
+.heading .danger { color: var(--danger); }
 .heading .end { margin-left: auto; }
 
 .button { border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); padding: 6px 12px; font-size: 13px; white-space: nowrap; }
@@ -262,6 +263,18 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .columns { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .columns > div { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .columns .heading { margin-bottom: 6px; }
+.columns .heading.closed { margin-bottom: 0; }
+/* 開け閉めする見出し。印は左の余白に出し、ほかの見出しと文字の左をそろえる */
+.folding { flex: 1; min-width: 0; }
+.folding, .folding button { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.folding button { position: relative; flex: 1; margin-left: -16px; padding-left: 16px; border-radius: 4px; text-align: left; font: inherit; }
+.folding button:hover { background: var(--hover); }
+.folding .name { font-size: 16px; color: var(--text); }
+.folding .name.dirty { color: var(--dirty); }
+.folding .name.push { color: var(--push); }
+.folding span:not(.name) { font-weight: 400; }
+.folding svg { position: absolute; left: 2px; top: 8px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
+.folding svg.open { transform: rotate(90deg); }
 .list { border-top: 1px solid var(--line); }
 .list:empty { border: 0; }
 .list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }

@@ -3,6 +3,7 @@ import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
 import Files from "./Files";
+import Fold from "./Fold";
 import Graph from "./Graph";
 import { Edit, Remove } from "./Register";
 import { t } from "./text";
@@ -127,6 +128,9 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
     ["AGENTS.md", app.agents < 0 ? "" : kb(app.agents)],
   ].filter(([, v]) => v);
   const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
+  const brief = t.list([...new Set(versions(app).map((v) => v.value)), app.setup?.tag && t.tagIs(app.setup.tag)].filter((x) => !!x).map(String));
+  const loose = trees.reduce((n, w) => n + w.looseCommits, 0);
+  const changes = trees.reduce((n, w) => n + w.changes, 0);
   const work = detail?.work ?? [];
   const push = detail?.push ?? [];
   const oldFetch = !g?.fetchedAt || Date.now() - Date.parse(g.fetchedAt) > OLD_FETCH;
@@ -212,39 +216,40 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
             </section>
           )}
           {g && detail && (
-            <section>
-              <div className="heading">
-                <h2 className={work.length ? "dirty" : ""}>{t.uncommitted}</h2>
-                <span>{work.length ? total(work) : t.none}</span>
-                {updateButton(Part.PartWork, t.updateWork)}
-              </div>
+            <Fold title={t.uncommitted} tone={work.length ? "dirty" : ""} summary={<span>{work.length ? total(work) : t.none}</span>} action={updateButton(Part.PartWork, t.updateWork)}>
               {work.length > 0 && <Files app={app.name} source="work" files={work} version={version} />}
-            </section>
+            </Fold>
           )}
           {g && detail?.pushes && (
-            <section>
-              <div className="heading">
-                <h2 className="push">{t.wouldPush}</h2>
-                <span>{push.length ? total(push) : t.noFileDiff}</span>
-              </div>
+            <Fold title={t.wouldPush} tone="push" summary={<span>{push.length ? total(push) : t.noFileDiff}</span>}>
               {push.length > 0 && <Files app={app.name} source="push" files={push} version={version} />}
-            </section>
+            </Fold>
           )}
           {!g && app.group === Group.NoGit && <p className="none">{t.notInGit}</p>}
         </div>
         <div>
           {setup.length > 0 && (
-            <section>
-              <div className="heading"><h2>{t.setupTitle}</h2>{updateButton(Part.PartSetup, t.updateSetup)}</div>
+            <Fold
+              title={t.setupTitle}
+              summary={<>
+                <span>{brief || (app.tech ?? []).join(" ")}</span>
+                {agents && <span className={agents}>AGENTS.md {kb(app.agents)}</span>}
+              </>}
+              action={updateButton(Part.PartSetup, t.updateSetup)}
+            >
               <dl className="setup">{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
-            </section>
+            </Fold>
           )}
           {(branches.length > 0 || trees.length > 0) && (
-            <section>
-              <div className="heading">
-                <h2>{t.branchesTitle}</h2>
-                {updateButton(Part.PartBranches, t.updateBranches)}
-              </div>
+            <Fold
+              title={t.branchesTitle}
+              summary={<>
+                <span>{t.list([branches.length && t.branchesN(branches.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
+                {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
+                {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
+              </>}
+              action={updateButton(Part.PartBranches, t.updateBranches)}
+            >
               <ul className="list">
                 {branches.map((b) => (
                   <li key={b.name}>
@@ -264,7 +269,7 @@ export default function Repo({ app, generated, terminal, groups, onApp, onOpen, 
                   </li>
                 ))}
               </ul>
-            </section>
+            </Fold>
           )}
           {todos.length === 0 && (
             <section>
