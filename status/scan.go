@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// 1つのアプリのフォルダを調べる(Git の状態・TODO.md・AGENTS.md の大きさ)。
+// 1つのアプリのフォルダを調べる(Git の状態・TODO.md・README.md の名前・AGENTS.md の大きさ)。
 
 func scan(a *App) {
 	if !a.Missing {
@@ -26,6 +26,7 @@ func (a *App) scanFiles() {
 	if a.Last == "" {
 		a.Last = lastModified(a.Dir, a.isNested)
 	}
+	a.Readme = readmeOf(a.Dir)
 	a.scanTodos()
 }
 

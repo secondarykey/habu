@@ -44,6 +44,7 @@ type App struct {
 	GitInfo
 	Tech   []string // scanSetup で入る
 	Agents int      // ルートの AGENTS.md のバイト数。無ければ -1
+	Readme string   // ルートの README.md の名前。無ければ空
 
 	Todos []*TodoFile
 

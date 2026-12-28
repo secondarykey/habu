@@ -294,6 +294,42 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .heading .folding .path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; font-family: var(--mono); font-size: 12px; }
 .folding svg { position: absolute; left: 2px; top: 8px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
 .folding svg.open { transform: rotate(90deg); }
+/* README などの Markdown */
+.closed .reread { display: none; }
+.doc { border-top: 1px solid var(--line); padding-top: 12px; scroll-margin-top: 40px; }
+.where { position: sticky; top: -22px; z-index: 1; display: flex; align-items: baseline; gap: 10px; margin: -12px 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); padding: 8px 0; font-size: 12px; color: var(--sub); }
+.markdown { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown :is(p, ul, ol, dl, pre, table, blockquote, details, figure) { margin: 0 0 14px; }
+.markdown :is(h1, h2, h3, h4, h5, h6) { margin: 26px 0 10px; line-height: 1.4; color: var(--strong); scroll-margin-top: 44px; }
+.markdown h1 { font-size: 21px; }
+.markdown h2 { border-bottom: 1px solid var(--line); padding-bottom: 4px; font-size: 18px; }
+.markdown h3 { font-size: 16px; }
+.markdown :is(h4, h5, h6) { font-size: 14px; }
+.markdown :is(ul, ol) { padding-left: 24px; }
+.markdown ul { list-style: disc; }
+.markdown li > :is(ul, ol) { margin-bottom: 0; }
+.markdown li:has(> input) { list-style: none; }
+.markdown li > input { margin: 0 6px 0 -20px; vertical-align: -1px; }
+.markdown a[href] { color: var(--push); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.markdown a[href]:hover { text-decoration-color: currentColor; }
+.markdown img { max-width: 100%; vertical-align: middle; }
+.markdown img[width] { height: auto; }
+.markdown :is(code, kbd, samp) { border-radius: 4px; background: var(--rule); padding: 1px 5px; font-family: var(--mono); font-size: 13px; }
+.markdown pre { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); padding: 10px 12px; line-height: 1.5; overflow-wrap: normal; }
+.markdown pre code { background: none; padding: 0; }
+/* 表は anywhere のままだと、列が1文字の幅まで縮んで、語の途中で折れる */
+.markdown table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 13px; overflow-wrap: break-word; }
+.markdown :is(th, td) { min-width: 56px; border: 1px solid var(--line); padding: 5px 10px; }
+.markdown th { background: var(--side); }
+.markdown blockquote { border-left: 3px solid var(--edge); padding-left: 14px; color: var(--soft); }
+.markdown blockquote > :last-child { margin-bottom: 0; }
+.markdown blockquote > strong:first-child { display: block; }
+.markdown hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
+.markdown dt { width: auto; font-weight: 700; }
+.markdown dd { margin-left: 20px; }
+.markdown summary { cursor: pointer; }
 .list { border-top: 1px solid var(--line); }
 .list:empty { border: 0; }
 .list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }

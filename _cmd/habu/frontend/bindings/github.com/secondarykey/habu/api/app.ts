@@ -68,6 +68,13 @@ export function Diff(app: string, source: string, file: status$0.File): $Cancell
 }
 
 /**
+ * Doc は app の中の Markdown を読む。path はアプリのフォルダからの相対。
+ */
+export function Doc(app: string, path: string): $CancellablePromise<status$0.Doc | null> {
+    return $Call.ByID(1027366128, app, path);
+}
+
+/**
  * EditProject は app の登録を next に変える。
  */
 export function EditProject(app: string, next: status$0.Project): $CancellablePromise<$models.Edited | null> {
@@ -117,6 +124,14 @@ export function OpenData(): $CancellablePromise<void> {
 }
 
 /**
+ * OpenFile は、Markdown からリンクしてある app の中のファイルを VS Code で、フォルダをエクスプローラーで開く。
+ * 関連付けられたアプリでは開かない。リンクを押しただけで、プログラムが動くことがあるため。
+ */
+export function OpenFile(app: string, path: string): $CancellablePromise<void> {
+    return $Call.ByID(1879217048, app, path);
+}
+
+/**
  * OpenInbox は INBOX.md を、関連付けられたアプリで開く。
  */
 export function OpenInbox(): $CancellablePromise<void> {
@@ -128,6 +143,13 @@ export function OpenInbox(): $CancellablePromise<void> {
  */
 export function OpenTodo(app: string, file: string): $CancellablePromise<void> {
     return $Call.ByID(3878274718, app, file);
+}
+
+/**
+ * OpenURL は、Markdown に書いてある Web のリンクを開く。ほかのアプリを動かすリンク(file: など)は開かない。
+ */
+export function OpenURL(link: string): $CancellablePromise<void> {
+    return $Call.ByID(1038764879, link);
 }
 
 /**

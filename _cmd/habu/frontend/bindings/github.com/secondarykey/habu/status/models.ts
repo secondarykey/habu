@@ -51,6 +51,11 @@ export interface AppStatus {
      * ルートの AGENTS.md のバイト数。無ければ -1
      */
     "agents": number;
+
+    /**
+     * ルートの README.md の名前。無ければ空
+     */
+    "readme": string;
     "lastActivity": string | null;
 
     /**
@@ -147,6 +152,17 @@ export interface Diff {
      * Lines を出さない理由
      */
     "note": string;
+}
+
+/**
+ * Doc は Markdown のファイル1つ。
+ */
+export interface Doc {
+    /**
+     * アプリのフォルダからの相対(/ 区切り)
+     */
+    "path": string;
+    "text": string;
 }
 
 /**

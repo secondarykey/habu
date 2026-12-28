@@ -16,6 +16,7 @@
   - グラフは上から `origin/main`、今のブランチ、ほかのブランチの順。push していないコミットのように `origin/main` に無いものは、今のブランチの線に分かれて出る。今のブランチが `origin/main` の線の上にいるだけ(差が無いときなど)なら、その点の名前としてだけ出る。`+42` は 42 コミットをまとめた点。マージで取り込んだコミットはマージの点に入れて数えるので、この PC だけの点の合計は「origin に無いコミット」の数と同じ
   - `origin/main`(origin の既定のブランチ)と一番新しいタグは、マージで取り込んだあとも線を残し、取り込んだ所をつなぐ。`origin/main` は、取り込んだ分もその先も1本の線にする
   - diff は 300 行まで。`package-lock.json`・`go.sum` などは行数だけ
+  - `README.md` があれば、その欄を開くと読める(下の「README を読む」)
   - 「origin との差」の更新ボタンは `git fetch origin` をする。手元のブランチもファイルも変わらない
   - 名前の下に、フォルダとリモート(`origin: https://…`)を出す。リモートが2つ以上あれば全部
   - 名前の下の「変更」で、グループ・名前・フォルダと、状態・概要・公開先・メモを書き換える。「削除」で登録を外す。フォルダはそのまま残る
@@ -47,6 +48,16 @@ go run ./_cmd/build.go install       # リポジトリの直下で。habu.exe �
 要るもの: Go・Node.js・`wails3`(`_cmd/habu/go.mod` と同じ版)。版上げなどは `_cmd/build.go` の先頭を見る。
 
 「Claude Code で開く」は、Claude のデスクトップアプリへのリンク(`claude://code/new`)で新しいセッションを開く。
+
+## README を読む
+
+アプリごとの画面の `README.md` の欄を開くと、GitHub に近い見た目で出す。読むだけで、書き換えはしない。
+
+- 画像は、アプリの中のものも Web のものも出す。Web のもの(バッジなど)は、欄を開いたときに取りに行く
+- ほかの Markdown(`docs/usage.md` など)へのリンクは、同じ所に出す。「戻る」で前のものに戻る
+- Web のリンクはブラウザで、ほかのファイルは VS Code で、フォルダはエクスプローラーで開く。リンクからプログラムは動かさない
+- 書いてある HTML は、中央寄せ・折りたたみ・画像の大きさなど、害の無いものだけを通す。スクリプト・`style`・`class`・フォーム・動画は出さない
+- 読むのはアプリのフォルダの中だけ。UTF-8 でないものと、1MB より大きいものは出さない
 
 ## 課題を直す
 
@@ -134,12 +145,13 @@ habu-cli todo create             # 今いるフォルダに TODO.md のひな形
   - `nested.go` — アプリの中の別のリポジトリを探す
   - `scan.go`・`git.go`・`todo.go`・`setup.go` — 1つのアプリを調べる
   - `todoedit.go` — `TODO.md` の課題を1つだけ書き換える
+  - `doc.go` — README などの Markdown と、そこに出る画像を読む
   - `report.go` — 調べた結果(`Report`)
   - `detail.go`・`graph.go` — 1つのアプリの詳しい中身(変更したファイル・diff・コミットのグラフ)。画面だけが使う
 - `api/` — 画面が呼ぶ処理(登録・調べ直す・詳しい中身・開く・設定)。Wails には依存しない
 - `lang/` — Go で作って画面に出す文(エラーの理由など)の言語を選ぶ。画面の決まった文は `_cmd/habu/frontend/src/text.ts` に、日本語と英語で並べてある
 - `log/` — ログ([wenteasy/log](https://github.com/wenteasy/log) が土台)。ログはどこからもここの関数で出す。出口は画面の `main.go` が決める
-- `_cmd/habu/` — 画面。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`
+- `_cmd/habu/` — 画面。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`。Markdown は `markdown.ts` で HTML にする([marked](https://github.com/markedjs/marked) で変換し、[DOMPurify](https://github.com/cure53/DOMPurify) で害のあるものを除く)
 - `_cmd/build.go` — 画面の版上げ・ビルド・インストール
 - `_cmd/habu-cli/` — コマンド。`rules.md` は `habu-cli rules` で出す決まり。`_` で始まるフォルダは `./...` に入らないので、テストは `go test ./... ./_cmd/habu-cli`
 - `commands/` — Claude Code のコマンドの元(`/do` `/todo` `/triage` `/habu`)。`habu-cli` があればどのフォルダでも動くので、使うところの `.claude/commands/` へ写す。どのフォルダでも使うものは、`~/.claude/skills/<名前>/SKILL.md` として写す(`.claude/` は Git に入れない)

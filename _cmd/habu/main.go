@@ -77,7 +77,7 @@ func run() int {
 		Description: "手元のリポジトリを横断して見る",
 		// 渡さないと、wails3 build の exe では Wails のログ(エラーも)が捨てられる
 		Logger:   log.Logger(),
-		Services: []application.Service{application.NewService(svc)},
+		Services: []application.Service{application.NewServiceWithOptions(svc, application.ServiceOptions{Route: api.ImageRoute})},
 		Assets:   application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		// 枠の無いウィンドウの、大きさを変えられる端の幅。何も渡さないと 5px で、つかみにくい
 		Flags: map[string]any{"system.resizeHandleWidth": 8, "system.resizeHandleHeight": 8},

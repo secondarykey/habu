@@ -14,6 +14,7 @@ export type {
     CommitDetail,
     Detail,
     Diff,
+    Doc,
     File,
     Folder,
     FolderItem,

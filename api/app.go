@@ -524,8 +524,7 @@ func target(s *status.AppStatus, where string) (string, error) {
 		// https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link
 		return "claude://code/new?folder=" + strings.ReplaceAll(url.QueryEscape(s.Dir), "+", "%20"), nil
 	case OpenCode:
-		u := url.URL{Scheme: "vscode", Host: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(s.Dir), "/")}
-		return u.String(), nil
+		return codeURL(s.Dir), nil
 	case OpenFolder:
 		return s.Dir, nil
 	case OpenGitHub:
@@ -535,6 +534,12 @@ func target(s *status.AppStatus, where string) (string, error) {
 		return "https://github.com/" + s.Git.GitHub, nil
 	}
 	return "", fmt.Errorf(lang.T("知らない開き方です: %s", "Unknown way to open: %s"), where)
+}
+
+// codeURL は、フォルダかファイルを VS Code で開くリンク。
+func codeURL(path string) string {
+	u := url.URL{Scheme: "vscode", Host: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(path), "/")}
+	return u.String()
 }
 
 func readJSON(file string, v any) error {

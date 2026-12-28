@@ -52,6 +52,7 @@ type AppStatus struct {
 	Tech         []string   `json:"tech"`    // 使っている技術
 	Setup        *SetupInfo `json:"setup"`   // 版・ビルド・.github。フォルダが見つからなければ中は空
 	Agents       int        `json:"agents"`  // ルートの AGENTS.md のバイト数。無ければ -1
+	Readme       string     `json:"readme"`  // ルートの README.md の名前。無ければ空
 	LastActivity *time.Time `json:"lastActivity"`
 	Git          *GitStatus `json:"git"` // Git で管理していなければ null
 	Todos        []Todo     `json:"todos"`
@@ -156,7 +157,7 @@ func newReport(data string, apps []*App, now time.Time) *Report {
 
 // setFiles は、a の Git の状態のほかを s に写す。
 func (s *AppStatus) setFiles(a *App) {
-	s.Tech, s.Setup, s.Agents, s.Todos = a.Tech, a.Setup, a.Agents, todosOf(a)
+	s.Tech, s.Setup, s.Agents, s.Readme, s.Todos = a.Tech, a.Setup, a.Agents, a.Readme, todosOf(a)
 }
 
 // InboxOf は、データのフォルダ data の INBOX.md のメモ。無ければ空。

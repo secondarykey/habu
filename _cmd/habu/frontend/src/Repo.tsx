@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
+import Doc from "./Doc";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
@@ -35,6 +36,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     if (graph && drawn.current) remember(app.dir, drawn.current.offsetHeight);
   }, [app.dir, graph]);
   const [version, setVersion] = useState(0);
+  const [reads, setReads] = useState(0); // README を読み直した回数
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<Part[]>([]); // 調べ直している欄
@@ -102,10 +104,9 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     seenEdits.current = todoEdits;
     if (app.git) update(Part.PartWork);
   });
+  const updateIcon = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M13.2 6.2A5.5 5.5 0 1 0 13.5 8.6M13.5 2.6V6.4H9.7" /></svg>;
   const updateButton = (part: Part, hint: string) => (
-    <button className={"update" + (updating.includes(part) ? " busy" : "")} onClick={() => update(part)} disabled={loading || updating.includes(part)} aria-label={hint} title={hint}>
-      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M13.2 6.2A5.5 5.5 0 1 0 13.5 8.6M13.5 2.6V6.4H9.7" /></svg>
-    </button>
+    <button className={"update" + (updating.includes(part) ? " busy" : "")} onClick={() => update(part)} disabled={loading || updating.includes(part)} aria-label={hint} title={hint}>{updateIcon}</button>
   );
   const fetching = updating.includes(Part.PartOrigin) && !!app.git?.remote;
 
@@ -249,6 +250,11 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             </Fold>
           )}
           {!g && app.group === Group.NoGit && <p className="none">{t.notInGit}</p>}
+          {app.readme && (
+            <Fold title={app.readme} summary={null} action={<button className="update reread" onClick={() => setReads((n) => n + 1)} aria-label={t.updateReadme} title={t.updateReadme}>{updateIcon}</button>}>
+              <Doc app={app.name} path={app.readme} version={version + reads} onNotice={onNotice} />
+            </Fold>
+          )}
         </div>
         <div>
           {setup.length > 0 && (
