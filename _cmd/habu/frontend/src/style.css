@@ -337,8 +337,14 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .tag { flex: none; width: 44px; font-size: 12px; color: var(--sub); }
 .tag.doing { color: var(--text); font-weight: 700; }
 .wrap { min-width: 0; overflow-wrap: anywhere; }
-/* 課題。印は文の1行目の高さに合わせ、直すボタンは、その行を指しているときだけ見せる */
-.check { flex: none; align-self: flex-start; width: 16px; height: 16px; margin-top: 2px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); }
+/* 課題。どの部品も1行目の高さ(20px)にそろえ、開いて下に伸びても、印とボタンは動かない。直すボタンは、その行を指しているときだけ見せる */
+.list .todo { align-items: flex-start; line-height: 20px; }
+.todo .title { display: flex; align-items: flex-start; max-width: 100%; text-align: left; line-height: inherit; }
+.todo .title span { min-width: 0; }
+.todo .title svg { flex: none; margin-top: 4px; }
+.todo .wrap { position: relative; top: 1px; } /* 字が、行の真ん中より少し上に出る分 */
+.line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check { flex: none; width: 16px; height: 16px; margin-top: 2px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); }
 .check:hover:enabled { border-color: var(--push); box-shadow: inset 0 0 0 3px var(--field), inset 0 0 0 8px var(--push); }
 .check.on { display: grid; place-items: center; border-color: transparent; background: none; }
 .check.on svg { fill: none; stroke: var(--sub); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -347,7 +353,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .done > .title { font-size: 13px; color: var(--sub); }
 .done .list { margin-top: 6px; }
 .done .wrap { color: var(--sub); }
-.list .tools { align-self: flex-start; gap: 2px; opacity: 0; }
+.list .tools { gap: 2px; opacity: 0; }
 .todo:hover .tools, .todo:focus-within .tools { opacity: 1; }
 .tools button { display: grid; place-items: center; width: 24px; height: 20px; border-radius: 4px; }
 .tools button:hover:enabled { background: var(--hover); }

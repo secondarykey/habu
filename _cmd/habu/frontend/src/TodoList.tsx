@@ -138,13 +138,13 @@ export function DoneList({ app, todo, on }: { app: AppStatus; todo: Todo; on: On
 
 const Arrow = ({ open }: { open: boolean }) => <svg className={open ? "open" : ""} width="10" height="10" viewBox="0 0 10 10"><path d="M3 1.5L7 5L3 8.5" /></svg>;
 
-/** 課題の名前。詳細か資料があれば、押すと出す */
+/** 課題の名前。1行に収め、詳細か資料があれば、押すと名前の残りと一緒に出す */
 function Text({ item, open, onToggle }: { item: TodoLine; open: boolean; onToggle: () => void }) {
-  if (!item.detail && !item.docs) return <div className="wrap">{item.text}</div>;
+  if (!item.detail && !item.docs) return <div className="wrap line" title={item.text}>{item.text}</div>;
   return (
     <div className="wrap">
-      <button className="title" aria-expanded={open} onClick={onToggle}>
-        {item.text}
+      <button className="title" aria-expanded={open} onClick={onToggle} title={open ? undefined : item.text}>
+        <span className={open ? "" : "line"}>{item.text}</span>
         <Arrow open={open} />
       </button>
       {open && (
