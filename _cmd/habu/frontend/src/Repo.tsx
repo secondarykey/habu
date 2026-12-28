@@ -4,7 +4,7 @@ import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File,
 import type { OpenIn } from "./App";
 import Files from "./Files";
 import Fold from "./Fold";
-import Graph from "./Graph";
+import Graph, { guessHeight, remember } from "./Graph";
 import { Edit, Remove } from "./Register";
 import { t } from "./text";
 import TodoList, { AddTodo, editable, listless, sorted, type OnTodo } from "./TodoList";
@@ -29,6 +29,11 @@ type Props = {
 export default function Repo({ app, generated, terminal, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
+  const graph = detail?.graph;
+  const drawn = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (graph && drawn.current) remember(app.dir, drawn.current.offsetHeight);
+  }, [app.dir, graph]);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -197,11 +202,18 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               {updateButton(Part.PartOrigin, g.remote ? t.updateOrigin : t.updateGraph)}
             </div>
           </div>
-          {!detail && !error && <p className="loading">{t.scanning}</p>}
-          {detail?.graph && (detail.graph.lanes ?? []).length > 0 && (
-            <Graph data={detail.graph} picked={picked} remote={!!g.remote} onPick={pick} />
+          {!detail && !error && g.lastCommit && (
+            <div className="loading" role="status" style={{ height: guessHeight(app) }}>
+              <i className="spinner" />
+              {t.scanning}
+            </div>
           )}
-          {detail && g.lastCommit && (
+          {graph && (graph.lanes ?? []).length > 0 && (
+            <div className="drawn" ref={drawn}>
+              <Graph data={graph} picked={picked} remote={!!g.remote} onPick={pick} />
+            </div>
+          )}
+          {g.lastCommit && (
             <div className="last-commit">
               <span className="mono">{g.lastCommit.hash}</span>
               <span>{when(g.lastCommit.time)}</span>
@@ -226,13 +238,13 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               <Files key={picked} app={app.name} source={picked} files={commit.files ?? []} version={0} />
             </section>
           )}
-          {g && detail && (
-            <Fold title={t.uncommitted} tone={work.length ? "dirty" : ""} summary={<span>{work.length ? total(work) : t.none}</span>} action={updateButton(Part.PartWork, t.updateWork)}>
+          {g && (detail || !error) && (
+            <Fold title={t.uncommitted} tone={(detail ? work : g.changes ?? []).length ? "dirty" : ""} summary={<span>{!detail ? t.scanning : work.length ? total(work) : t.none}</span>} action={updateButton(Part.PartWork, t.updateWork)}>
               {work.length > 0 && <Files app={app.name} source="work" files={work} version={version} />}
             </Fold>
           )}
-          {g && detail?.pushes && (
-            <Fold title={t.unpushed} tone="push" summary={<span>{push.length ? total(push) : t.noFileDiff}</span>}>
+          {g && (detail ? detail.pushes : !error && unpushed(app) > 0) && (
+            <Fold title={t.unpushed} tone="push" summary={<span>{!detail ? t.scanning : push.length ? total(push) : t.noFileDiff}</span>}>
               {push.length > 0 && <Files app={app.name} source="push" files={push} version={version} />}
             </Fold>
           )}

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import type { Graph as Data, Lane, Node } from "../bindings/github.com/secondarykey/habu/status";
+import type { AppStatus, Graph as Data, Lane, Node } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 
 // 横に古い → 新しい。線は Go が並べた順(origin/main、今のブランチ、ほか)に上から置き、分かれた点と取り込んだ点を線でつなぐ。
@@ -7,6 +7,25 @@ const LANE = 58; // 線と線の間
 const TOP = 34;
 const STEP = 58; // 点と点の間(名前が入らなければ広げる)
 const GAP = 14; // 名前と名前の間
+
+const LANES = 7; // 出す線の数の上限(Go の graphLanes と今のブランチ)
+const LEGEND = 33; // 下の説明の高さ
+
+const heightOf = (lanes: number) => TOP + (lanes - 1) * LANE + 26;
+
+const seen = new Map<string, number>(); // 前に開いたときの高さ
+
+/** 調べ終わる前に取っておく高さ。前に開いていればそのときの高さ、無ければ分かっていることから数える */
+export function guessHeight(app: AppStatus): number {
+  const last = seen.get(app.dir);
+  if (last) return last;
+  const g = app.git;
+  const apart = !!g && (!!g.unpushed || g.ahead > 0 || g.behind > 0 || !/^(main|master)$/.test(g.branch)); // 今のブランチが origin/main から分かれていそうか
+  const others = (g?.unmerged?.length ?? 0) + (g?.worktrees ?? []).filter((w) => w.looseCommits > 0).length;
+  return heightOf(Math.min(LANES, 1 + (g?.upstream && apart ? 1 : 0) + others)) + LEGEND;
+}
+
+export const remember = (dir: string, height: number) => void seen.set(dir, height);
 
 type Placed = { node: Node; x: number; y: number; w: number; h: number; tone: string };
 
@@ -81,7 +100,7 @@ function layout(data: Data) {
       }
     });
   });
-  return { placed, lines, width: right, height: TOP + (lanes.length - 1) * LANE + 26 };
+  return { placed, lines, width: right, height: heightOf(lanes.length) };
 }
 
 type Props = { data: Data; picked: string; remote: boolean; onPick: (hash: string) => void };
