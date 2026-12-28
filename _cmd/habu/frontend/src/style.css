@@ -51,6 +51,12 @@ button { border: 0; background: transparent; padding: 0; text-align: left; curso
 body[style*="-resize"] * { cursor: inherit !important; }
 button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--strong); outline-offset: 1px; }
+/* 検索の欄を空にする×。印は小さいまま、欄の右の端までを押せるようにする */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none; width: 32px; height: 28px; margin: -4px -10px -4px 2px; cursor: pointer; background: var(--sub);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Cpath d='M1 1l8 8M9 1L1 9' stroke='%23000' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center no-repeat;
+}
+input[type="search"]::-webkit-search-cancel-button:hover { background: var(--text); }
 
 .window { height: 100%; background: var(--bg); display: flex; flex-direction: column; position: relative; }
 .body { flex: 1; min-height: 0; display: flex; }
