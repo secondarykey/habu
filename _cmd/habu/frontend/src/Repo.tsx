@@ -8,7 +8,7 @@ import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
 import { Edit, Remove } from "./Register";
 import { t } from "./text";
-import TodoList, { AddTodo, editable, listless, sorted, type OnTodo } from "./TodoList";
+import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
 import { AGENTS_MAX, AGENTS_WARN, baseName, kb, message, stamp, unmerged, unpushed, versions, when, workflows, worktrees } from "./view";
 
@@ -317,6 +317,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               {(f.free || listless(f)) && <p className="none">{t.freeHint}</p>}
               {!f.free && <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}
               {editable(f) && <AddTodo app={app} todo={f} on={on} />}
+              <DoneList app={app} todo={f} on={on} />
               <button className="more" onClick={() => api.OpenTodo(app.name, f.file).catch((e) => onNotice(message(e)))}>{t.openTodo}</button>
             </Fold>
           ))}

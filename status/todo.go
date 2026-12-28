@@ -23,6 +23,7 @@ var (
 	bulletRe   = regexp.MustCompile(`^[-*]\s+(.*)$`)
 	mdLinkRe   = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	openMarks  = map[string]bool{"⬜": true, "🔧": true, "🟡": true, "🔴": true}
+	doneMarks  = map[string]bool{"✅": true, "❌": true} // ⏸ は止めているだけ
 	statusLine = regexp.MustCompile(`^状態[:：]`)
 	// 見出しの課題のうち、終わった・やらないと決めたもの
 	closedHeadRe = regexp.MustCompile(`対象外|完了|済み|やらない|見送`)
@@ -32,10 +33,6 @@ var (
 	ruleRe      = regexp.MustCompile(`^\|[\s:|-]*-[\s:|-]*$`)                                           // 表の見出しの下の線
 	blockRe     = regexp.MustCompile("^\\s*([-*+]\\s|\\d+[.)]\\s|#|>|\\||<|```|~~~|---|\\*\\*\\*|___)") // 前の行の続きにならない行
 
-	// 「済んだら行を消す」などと書いてあるか
-	dropRe    = regexp.MustCompile(`(?:済んだ|終わった|完了した|片付いた|直した)(?:ら|もの|課題|行)[^。]*?(?:消す|消して|削除する|削除して|載せない|残さない)`)
-	dropEnRe  = regexp.MustCompile(`(?i)\b(?:done|finished|completed?)\b[^.]*\b(?:remove|delete)d?\b|\b(?:remove|delete)\b[^.]*\b(?:done|finished|completed?)\b`)
-	keepEnRe  = regexp.MustCompile(`(?i)\b(?:not|never)\b|n't\b`)
 	todoFence = "```"
 
 	// 表の列の見出し
@@ -49,9 +46,9 @@ type todoDoc struct {
 	lines  []string // 改行も含めた行。つなげると元に戻る
 	kind   string   // TodoFile.Kind
 	items  []TodoItem
+	done   []TodoItem  // 済みの表の行かチェックボックス
 	marked []todoEntry // 表の行とチェックボックスの全部(終わったものも)。書いてある順
 	places []todoPlace // 課題を足せる所
-	drop   bool        // 済んだら行を消す決まりがある
 }
 
 // todoEntry は印のある課題1つ。
@@ -127,7 +124,7 @@ func parseTodo(path string, a *TodoFile) {
 		return
 	}
 	d := readTodo(b)
-	a.Kind, a.Items, a.Drop = d.kind, d.items, d.drop
+	a.Kind, a.Items, a.Done = d.kind, d.items, d.done
 	for _, p := range d.places {
 		a.Places = append(a.Places, p.TodoPlace)
 	}
@@ -138,7 +135,7 @@ func lineText(l string) string { return strings.TrimSuffix(strings.TrimSuffix(l,
 
 func readTodo(b []byte) *todoDoc {
 	d := &todoDoc{lines: strings.SplitAfter(string(b), "\n")}
-	var rows, checks, heads, bullets []TodoItem
+	var rows, checks, heads, bullets, doneRows, doneChecks []TodoItem
 	var tables, boxes []todoPlace
 	type box struct{ section, indent int }
 	var last box // 最後のチェックボックスのある見出しと、その段
@@ -147,7 +144,6 @@ func readTodo(b []byte) *todoDoc {
 	table := -1 // 今の表の1行目
 	var cols todoCols
 	marks := false
-	first := len(d.lines) // 最初の課題か、足せる所
 	endTable := func(i int) {
 		if table < 0 {
 			return
@@ -156,7 +152,6 @@ func readTodo(b []byte) *todoDoc {
 		hasRule := i-table >= 2 && ruleRe.MatchString(lineText(d.lines[table+1]))
 		if marks || i-table == 2 && hasRule && emptyHeadRe.MatchString(head) {
 			tables = append(tables, todoPlace{TodoPlace: TodoPlace{Title: title, TodoFields: cols.fields()}, at: i, cells: max(2, len(splitCells(head))), cols: cols})
-			first = min(first, table)
 		}
 		table, marks = -1, false
 	}
@@ -180,8 +175,11 @@ func readTodo(b []byte) *todoDoc {
 			e.key = d.key(e)
 			d.marked = append(d.marked, e)
 			marks = true
+			it := TodoItem{m[1], e.text.Title, e.text.Detail, e.text.Docs, i + 1, e.key, true}
 			if e.open {
-				rows = append(rows, TodoItem{m[1], e.text.Title, e.text.Detail, e.text.Docs, i + 1, e.key, true})
+				rows = append(rows, it)
+			} else if doneMarks[m[1]] {
+				doneRows = append(doneRows, it)
 			}
 			done = done || m[1] == "✅"
 			continue
@@ -192,10 +190,13 @@ func readTodo(b []byte) *todoDoc {
 			e.text, _ = d.boxText(e, m[2])
 			e.key = d.key(e)
 			d.marked = append(d.marked, e)
+			it := TodoItem{"⬜", e.text.Title, e.text.Detail, "", i + 1, e.key, false}
 			if e.open {
-				checks = append(checks, TodoItem{"⬜", e.text.Title, e.text.Detail, "", i + 1, e.key, false})
+				checks = append(checks, it)
+			} else {
+				it.Mark = "✅"
+				doneChecks = append(doneChecks, it)
 			}
-			first = min(first, i)
 			// 足すのは、同じ見出しの、一番外側の最後のもののあと
 			end, _ := d.blockEnd(i, true)
 			switch in := indentOf(l); {
@@ -224,9 +225,9 @@ func readTodo(b []byte) *todoDoc {
 	endTable(len(d.lines))
 	switch {
 	case len(rows) > 0 || done:
-		d.kind, d.items, d.places = "table", rows, tables
+		d.kind, d.items, d.done, d.places = "table", rows, doneRows, tables
 	case len(boxes) > 0: // 全部にチェックが付いていても、見出しを課題とは読まない
-		d.kind, d.items, d.places = "checkbox", checks, boxes
+		d.kind, d.items, d.done, d.places = "checkbox", checks, doneChecks, boxes
 	case len(heads) > 0:
 		d.kind, d.items = "heading", heads
 	case len(tables) > 0: // 行が1つも残っていない表
@@ -235,9 +236,6 @@ func readTodo(b []byte) *todoDoc {
 		d.kind, d.items = "bullet", bullets
 	default:
 		d.kind = "free"
-	}
-	for _, l := range d.lines[:first] {
-		d.drop = d.drop || dropRe.MatchString(l) || dropEnRe.MatchString(l) && !keepEnRe.MatchString(l)
 	}
 	return d
 }

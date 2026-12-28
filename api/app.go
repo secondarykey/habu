@@ -333,12 +333,17 @@ func (a *App) SetTodo(app, file string, ref status.TodoRef, text status.TodoText
 	return a.editTodo(app, file, "書き換えました", func() (*status.TodoChange, error) { return status.SetTodo(file, ref, text) })
 }
 
-// FinishTodo は課題を済みにする。済んだら行を消す決まりのファイル(Todo.Drop)では消す。
+// FinishTodo は課題を済みにする。行は残る。
 func (a *App) FinishTodo(app, file string, ref status.TodoRef) (*TodoEdited, error) {
 	return a.editTodo(app, file, "済みにしました", func() (*status.TodoChange, error) { return status.FinishTodo(file, ref) })
 }
 
-// RemoveTodo は課題を消す。
+// ReopenTodo は済みの課題を、終わっていないものに戻す。
+func (a *App) ReopenTodo(app, file string, ref status.TodoRef) (*TodoEdited, error) {
+	return a.editTodo(app, file, "済みを取り消しました", func() (*status.TodoChange, error) { return status.ReopenTodo(file, ref) })
+}
+
+// RemoveTodo は課題を消す。済みのものも消せる。
 func (a *App) RemoveTodo(app, file string, ref status.TodoRef) (*TodoEdited, error) {
 	return a.editTodo(app, file, "消しました", func() (*status.TodoChange, error) { return status.RemoveTodo(file, ref) })
 }

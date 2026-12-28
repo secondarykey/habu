@@ -151,6 +151,11 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	r := status.NewReport(dir, apps)
 	r.Found = found
 	if *asJSON {
+		for _, a := range r.Apps {
+			for i := range a.Todos {
+				a.Todos[i].Done = nil // 溜まっていくので、これからすることを調べるのには出さない
+			}
+		}
 		enc := json.NewEncoder(stdout)
 		enc.SetEscapeHTML(false)
 		enc.SetIndent("", "  ")

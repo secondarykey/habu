@@ -553,7 +553,7 @@ export interface SetupInfo {
 }
 
 /**
- * Todo は TODO.md 1つ分の、終わっていない課題。
+ * Todo は TODO.md 1つ分の課題。
  */
 export interface Todo {
     /**
@@ -566,22 +566,26 @@ export interface Todo {
      * 自由形式で項目を拾えない。File を直接読む
      */
     "free": boolean;
+
+    /**
+     * 終わっていないもの
+     */
     "items": TodoLine[] | null;
+
+    /**
+     * 済みにして残してあるもの。habu-cli では出さない
+     */
+    "done"?: TodoLine[] | null;
 
     /**
      * 画面から課題を足せる所。画面から書き換えられない形なら空
      */
     "sections": TodoPlace[] | null;
-
-    /**
-     * 済んだら行を消す決まりがある
-     */
-    "drop": boolean;
 }
 
 export interface TodoLine {
     /**
-     * /do アプリ 番号 の番号
+     * /do アプリ 番号 の番号。済みなら 0
      */
     "number": number;
 

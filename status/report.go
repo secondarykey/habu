@@ -103,19 +103,19 @@ type Worktree struct {
 	LooseCommits int    `json:"looseCommits"` // どのブランチからも辿れないコミットの数。worktree を消すと失われる
 }
 
-// Todo は TODO.md 1つ分の、終わっていない課題。
+// Todo は TODO.md 1つ分の課題。
 type Todo struct {
 	Label string     `json:"label"` // /do で指すときの名前(Projects/builder/log など)
 	File  string     `json:"file"`
-	Free  bool       `json:"free"` // 自由形式で項目を拾えない。File を直接読む
-	Items []TodoLine `json:"items"`
+	Free  bool       `json:"free"`           // 自由形式で項目を拾えない。File を直接読む
+	Items []TodoLine `json:"items"`          // 終わっていないもの
+	Done  []TodoLine `json:"done,omitempty"` // 済みにして残してあるもの。habu-cli では出さない
 
 	Sections []TodoPlace `json:"sections"` // 画面から課題を足せる所。画面から書き換えられない形なら空
-	Drop     bool        `json:"drop"`     // 済んだら行を消す決まりがある
 }
 
 type TodoLine struct {
-	Number int    `json:"number"` // /do アプリ 番号 の番号
+	Number int    `json:"number"` // /do アプリ 番号 の番号。済みなら 0
 	Doing  bool   `json:"doing"`  // 🔧 作業中
 	Mark   string `json:"mark"`
 	Text   string `json:"text"`   // 課題の名前
@@ -172,13 +172,20 @@ func InboxOf(data string) []string {
 func todosOf(a *App) []Todo {
 	out := []Todo{}
 	for _, t := range a.Todos {
-		x := Todo{Label: t.Label, File: t.File, Free: t.Kind == "free", Items: []TodoLine{}, Sections: append([]TodoPlace{}, t.Places...), Drop: t.Drop}
+		x := Todo{Label: t.Label, File: t.File, Free: t.Kind == "free", Items: []TodoLine{}, Sections: append([]TodoPlace{}, t.Places...)}
 		for i, it := range t.Items {
-			x.Items = append(x.Items, TodoLine{Number: i + 1, Doing: it.Mark == "🔧", Mark: it.Mark, Text: CleanText(it.Text), Detail: CleanText(it.Detail), Docs: docsText(it.Docs), Row: it.Row, TodoRef: TodoRef{it.Line, it.Key}})
+			x.Items = append(x.Items, todoLine(i+1, it))
+		}
+		for _, it := range t.Done {
+			x.Done = append(x.Done, todoLine(0, it))
 		}
 		out = append(out, x)
 	}
 	return out
+}
+
+func todoLine(n int, it TodoItem) TodoLine {
+	return TodoLine{Number: n, Doing: it.Mark == "🔧", Mark: it.Mark, Text: CleanText(it.Text), Detail: CleanText(it.Detail), Docs: docsText(it.Docs), Row: it.Row, TodoRef: TodoRef{it.Line, it.Key}}
 }
 
 // docsText は資料の欄を読める形にする。リンクは行き先も残す。

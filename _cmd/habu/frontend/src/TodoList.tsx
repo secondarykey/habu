@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { App as api, type TodoEdited } from "../bindings/github.com/secondarykey/habu/api";
 import { Part, type AppStatus, type Todo, type TodoLine, type TodoPlace, type TodoText } from "../bindings/github.com/secondarykey/habu/status";
+import Confirm from "./Confirm";
 import { t } from "./text";
 import { message } from "./view";
 
@@ -48,6 +50,7 @@ type Editing = { item: TodoLine; text: TodoText; has: TodoFields };
 export default function TodoList({ app, todo, items, words = [], on }: ListProps) {
   const [busy, run] = useEdit(app, on);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [removing, setRemoving] = useState<TodoLine | null>(null);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const query = words.join(" ");
   useEffect(() => setOpened({}), [query]); // 前に閉じたものも、新しい言葉が中にあれば開く
@@ -73,36 +76,20 @@ export default function TodoList({ app, todo, items, words = [], on }: ListProps
   return (
     <ul className="list">
       {items.map((i) => {
-        const more = !!(i.detail || i.docs);
-        const open = more && (opened[i.key] ?? words.some((w) => !i.text.toLowerCase().includes(w) && inside(i).includes(w)));
+        const open = opened[i.key] ?? words.some((w) => !i.text.toLowerCase().includes(w) && inside(i).includes(w));
         return (
           <li key={i.number} className="todo">
-            {can && <button className="check" disabled={busy} onClick={() => run(() => api.FinishTodo(app.name, todo.file, ref(i)), todo.drop ? t.todoDropped : t.todoFinished)} aria-label={todo.drop ? t.finishDrop : t.finish} title={todo.drop ? t.finishDrop : t.finish} />}
+            {can && <button className="check" disabled={busy} onClick={() => run(() => api.FinishTodo(app.name, todo.file, ref(i)), t.todoFinished)} aria-label={t.finish} title={t.finish} />}
             <span className={"tag" + (i.doing ? " doing" : "")}>{i.doing ? t.inProgress : i.number}</span>
             {editing?.item.key === i.key && can ? form : (
               <>
-                <div className="wrap">
-                  {more ? (
-                    <button className="title" aria-expanded={open} onClick={() => setOpened({ ...opened, [i.key]: !open })}>
-                      {i.text}
-                      <svg className={open ? "open" : ""} width="10" height="10" viewBox="0 0 10 10"><path d="M3 1.5L7 5L3 8.5" /></svg>
-                    </button>
-                  ) : i.text}
-                  {open && (
-                    <div className="more-text">
-                      {i.detail && <p>{i.detail}</p>}
-                      {i.docs && <p><span>{t.todoDocs}</span>{i.docs}</p>}
-                    </div>
-                  )}
-                </div>
+                <Text item={i} open={open} onToggle={() => setOpened({ ...opened, [i.key]: !open })} />
                 {can && (
                   <span className="end tools">
                     <button disabled={busy} onClick={() => start(i)} aria-label={t.todoEdit} title={t.todoEdit}>
                       <svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 13.5L3.2 10.6L10.8 3L13 5.2L5.4 12.8ZM9.4 4.4L11.6 6.6" /></svg>
                     </button>
-                    <button disabled={busy} onClick={() => run(() => api.RemoveTodo(app.name, todo.file, ref(i)), t.todoRemoved)} aria-label={t.todoRemove} title={t.todoRemove}>
-                      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 4.5H13.5M6 4.5V2.5H10V4.5M4 4.5L4.6 13.5H11.4L12 4.5M6.8 7V11M9.2 7V11" /></svg>
-                    </button>
+                    <Trash disabled={busy} onClick={() => setRemoving(i)} />
                   </span>
                 )}
               </>
@@ -112,8 +99,81 @@ export default function TodoList({ app, todo, items, words = [], on }: ListProps
       })}
       {/* 書いている間にほかで変わっても、書いたものが消えないようにする */}
       {editing && !items.some((i) => i.key === editing.item.key) && <li className="todo">{form}</li>}
+      {removing && <Remove app={app} todo={todo} item={removing} run={run} onClose={() => setRemoving(null)} />}
     </ul>
   );
+}
+
+/** 済みにして残してある課題。はじめは数だけを出す */
+export function DoneList({ app, todo, on }: { app: AppStatus; todo: Todo; on: OnTodo }) {
+  const [busy, run] = useEdit(app, on);
+  const [shown, setShown] = useState(false);
+  const [removing, setRemoving] = useState<TodoLine | null>(null);
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const items = todo.done ?? [];
+  if (!items.length) return null;
+  return (
+    <div className="done">
+      <button className="title" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        {t.todoDone(items.length)}
+        <Arrow open={shown} />
+      </button>
+      {shown && (
+        <ul className="list">
+          {items.map((i) => (
+            <li key={i.line} className="todo">
+              <button className="check on" disabled={busy} onClick={() => run(() => api.ReopenTodo(app.name, todo.file, ref(i)), t.todoReopened)} aria-label={t.reopen} title={t.reopen}>
+                <svg width="14" height="14" viewBox="0 0 14 14"><path d={i.mark === "❌" ? "M4 4L10 10M10 4L4 10" : "M3 7.5L6 10L11 4"} /></svg>
+              </button>
+              <Text item={i} open={!!opened[i.key]} onToggle={() => setOpened({ ...opened, [i.key]: !opened[i.key] })} />
+              <span className="end tools"><Trash disabled={busy} onClick={() => setRemoving(i)} /></span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {removing && <Remove app={app} todo={todo} item={removing} run={run} onClose={() => setRemoving(null)} />}
+    </div>
+  );
+}
+
+const Arrow = ({ open }: { open: boolean }) => <svg className={open ? "open" : ""} width="10" height="10" viewBox="0 0 10 10"><path d="M3 1.5L7 5L3 8.5" /></svg>;
+
+/** 課題の名前。詳細か資料があれば、押すと出す */
+function Text({ item, open, onToggle }: { item: TodoLine; open: boolean; onToggle: () => void }) {
+  if (!item.detail && !item.docs) return <div className="wrap">{item.text}</div>;
+  return (
+    <div className="wrap">
+      <button className="title" aria-expanded={open} onClick={onToggle}>
+        {item.text}
+        <Arrow open={open} />
+      </button>
+      {open && (
+        <div className="more-text">
+          {item.detail && <p>{item.detail}</p>}
+          {item.docs && <p><span>{t.todoDocs}</span>{item.docs}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Trash({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return (
+    <button disabled={disabled} onClick={onClick} aria-label={t.todoRemove} title={t.todoRemove}>
+      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 4.5H13.5M6 4.5V2.5H10V4.5M4 4.5L4.6 13.5H11.4L12 4.5M6.8 7V11M9.2 7V11" /></svg>
+    </button>
+  );
+}
+
+type RemoveProps = { app: AppStatus; todo: Todo; item: TodoLine; run: ReturnType<typeof useEdit>[1]; onClose: () => void };
+
+/** 消す前に聞く */
+function Remove({ app, todo, item, run, onClose }: RemoveProps) {
+  const remove = () => {
+    onClose();
+    run(() => api.RemoveTodo(app.name, todo.file, ref(item)), t.todoRemoved);
+  };
+  return createPortal(<Confirm title={t.todoRemoveTitle} lines={[item.text]} action={t.todoRemove} onDone={remove} onCancel={onClose} />, document.body);
 }
 
 /** 絞り込みで見る、詳細と資料 */

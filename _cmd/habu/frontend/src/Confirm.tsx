@@ -3,7 +3,7 @@ import { t } from "./text";
 
 type Props = { title: string; lines: string[]; action: string; onDone: () => void; onCancel: () => void };
 
-/** 時間のかかることを始める前に聞く。はじめは「やめる」を選んでおく */
+/** 時間のかかることや、消すことの前に聞く。はじめは「やめる」を選んでおく */
 export default function Confirm({ title, lines, action, onDone, onCancel }: Props) {
   const id = useId();
   return (

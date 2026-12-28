@@ -72,9 +72,9 @@ type TodoFile struct {
 	File  string
 	Kind  string // table / checkbox / heading / bullet / free
 	Items []TodoItem
+	Done  []TodoItem // 済みにして残してあるもの
 
 	Places []TodoPlace // 課題を足せる所。書き換えられない形なら無い
-	Drop   bool        // 済んだら行を消す決まりがある
 }
 
 // TodoFields は、課題の名前のほかに書ける欄。

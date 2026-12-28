@@ -63,7 +63,7 @@ func TestEditTodo(t *testing.T) {
 	fields := func(title, detail, docs string) func(string, TodoRef) (*TodoChange, error) {
 		return func(f string, r TodoRef) (*TodoChange, error) { return SetTodo(f, r, TodoText{title, detail, docs}) }
 	}
-	drop := strings.Replace(table, "作業中", "作業中(済んだら行を消す)", 1)
+	drop := strings.Replace(table, "作業中", "作業中(済んだら行を消す)", 1) // 決まりがあっても消さない
 	for _, c := range []struct {
 		name, body, item string
 		edit             func(string, TodoRef) (*TodoChange, error)
@@ -72,7 +72,7 @@ func TestEditTodo(t *testing.T) {
 		{"表の文", table, "一つ目", fields(" 二行に\n書いた|文 ", "", "[資料](a.md)"), "一つ目", `二行に 書いた\|文`},
 		{"もう逃がしてある |", table, "`a", set(`c\|d`), "`a\\|b` を直す", `c\|d`},
 		{"表を済みに", table, "一つ目", FinishTodo, "| ⬜ | 一つ目", "| ✅ | 一つ目"},
-		{"済んだら消す表", drop, "一つ目", FinishTodo, "| ⬜ | 一つ目 | [資料](a.md) |\n", ""},
+		{"済んだら消す表も済みに", drop, "一つ目", FinishTodo, "| ⬜ | 一つ目", "| ✅ | 一つ目"},
 		{"表の行を消す", table, "`a", RemoveTodo, "| 🔧 | `a\\|b` を直す | |\n", ""},
 		{"続きのある文", boxes, "一つ目", set("変えた\n続き\n\n  下げた"), "一つ目\n      続きの行\n        さらに下げた行\n\n      空行のあとの続き", "変えた\n      続き\n\n        下げた"},
 		{"続きを足す", boxes, "子", set("子\n続き"), "  - [ ] 子\n", "  - [ ] 子\n    続き\n"},
@@ -186,9 +186,9 @@ func TestCreateTodo(t *testing.T) {
 		if want := NewTodo() + "| ⬜ | 一つ目\\|の 課題 | 詳しく | [a](b.md) |\n"; read(t, file) != want {
 			t.Errorf("%q", read(t, file))
 		}
-		// 作ったものに続けて足せて、先頭の決まりのとおり、済んだら消えること
+		// 作ったものに続けて足せること
 		var f TodoFile
-		if parseTodo(file, &f); f.Kind != "table" || len(f.Items) != 1 || len(f.Places) != 1 || !f.Drop {
+		if parseTodo(file, &f); f.Kind != "table" || len(f.Items) != 1 || len(f.Places) != 1 {
 			t.Errorf("%s: %+v", language, f)
 		}
 		if _, err := CreateTodo(dir, lines("二つ目")); err == nil {
@@ -375,24 +375,35 @@ func TestTodoColumns(t *testing.T) {
 	}
 }
 
-func TestTodoDrop(t *testing.T) {
-	for text, want := range map[string]bool{
-		"状態: ⬜ 未着手 / 🔧 作業中(済んだら行を消す)":     true,
-		"**済んだものは載せない**。":                 true,
-		"未解決のものだけを置く(直したら消して記録に書く)":       true,
-		"Remove the row when it is done.": true,
-		"状態: ⬜ 未着手 / 🔧 作業中 / ✅ 完了":        false,
-		"済んだものは残す。古いものは年に1度消す":            false,
-		"済んだら消さずに印を付ける":                   false,
-		"Do not delete completed rows.":   false,
+// 済みにしたものは残り、戻すことも消すこともできる
+func TestTodoDone(t *testing.T) {
+	for name, body := range map[string]string{
+		"表":        "| | a |\n|---|---|\n| 🔧 | 一つ目 |\n| ⏸ | 止めている |\n| ❌ | やらない |\n",
+		"チェックボックス": "- [ ] 一つ目\n  続き\n- [X] やらない\n",
 	} {
-		d := readTodo([]byte(text + "\n\n| | a |\n|---|---|\n| ⬜ | b |\n"))
-		if d.drop != want {
-			t.Errorf("%q: %v", text, d.drop)
+		file := todoFile(t, body, "\n")
+		done := func() (out []TodoItem) {
+			var f TodoFile
+			parseTodo(file, &f)
+			return f.Done
 		}
-	}
-	// 課題の中の文は決まりではない
-	if readTodo([]byte("| | a |\n|---|---|\n| ⬜ | 済んだら消す |\n")).drop {
-		t.Error("課題の文を決まりと読んだ")
+		if d := done(); len(d) != 1 || d[0].Text != "やらない" {
+			t.Fatalf("%s: %+v", name, d)
+		}
+		if _, err := FinishTodo(file, refOf(t, file, "一つ目")); err != nil {
+			t.Fatal(name, err)
+		}
+		d := done()
+		if len(d) != 2 || d[0].Text != "一つ目" || d[0].Mark != "✅" {
+			t.Fatalf("%s: %+v", name, d)
+		}
+		one, no := TodoRef{d[0].Line, d[0].Key}, TodoRef{d[1].Line, d[1].Key}
+		if _, err := RemoveTodo(file, no); err != nil || strings.Contains(read(t, file), "やらない") {
+			t.Errorf("%s: 済みのものを消せない: %v", name, err)
+		}
+		if _, err := ReopenTodo(file, one); err != nil || len(done()) != 0 {
+			t.Errorf("%s: 戻せない: %v", name, err)
+		}
+		refOf(t, file, "一つ目")
 	}
 }

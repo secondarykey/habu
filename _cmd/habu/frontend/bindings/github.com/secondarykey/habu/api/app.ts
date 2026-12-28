@@ -96,7 +96,7 @@ export function FetchQuiet(app: string): $CancellablePromise<void> {
 }
 
 /**
- * FinishTodo は課題を済みにする。済んだら行を消す決まりのファイル(Todo.Drop)では消す。
+ * FinishTodo は課題を済みにする。行は残る。
  */
 export function FinishTodo(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<$models.TodoEdited | null> {
     return $Call.ByID(1657988097, app, file, ref);
@@ -167,10 +167,17 @@ export function RemoveProject(app: string): $CancellablePromise<status$0.Report 
 }
 
 /**
- * RemoveTodo は課題を消す。
+ * RemoveTodo は課題を消す。済みのものも消せる。
  */
 export function RemoveTodo(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<$models.TodoEdited | null> {
     return $Call.ByID(3563035210, app, file, ref);
+}
+
+/**
+ * ReopenTodo は済みの課題を、終わっていないものに戻す。
+ */
+export function ReopenTodo(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(2259261935, app, file, ref);
 }
 
 /**

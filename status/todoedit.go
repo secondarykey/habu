@@ -74,23 +74,23 @@ func (e *todoEntry) fields() TodoFields {
 func NewTodo() string {
 	return lang.T(`# TODO
 
-課題は下の表に1行ずつ書く。済んだら行を消す。
+課題は下の表に1行ずつ書く。済んだら状態を ✅ にする(行は残す)。
 
 - 課題: 「何をどうする」を30字くらいまでで書く。経緯や日付は入れない
 - 詳細: 背景や条件を1〜3文で書く。長くなるなら別のファイルに書き、資料からリンクする
 
-状態: ⬜ 未着手 / 🔧 作業中
+状態: ⬜ 未着手 / 🔧 作業中 / ✅ 済み
 
 | | 課題 | 詳細 | 資料 |
 |---|---|---|---|
 `, `# TODO
 
-Write one to-do per row in the table below. Delete the row when it is done.
+Write one to-do per row in the table below. When it is done, set the status to ✅ and keep the row.
 
 - To-do: what to do, in about 60 characters. Leave out background and dates
 - Details: background and conditions in one to three sentences. If it gets longer, use a separate file and link to it in Docs
 
-Status: ⬜ Not started / 🔧 In progress
+Status: ⬜ Not started / 🔧 In progress / ✅ Done
 
 | | To-do | Details | Docs |
 |---|---|---|---|
@@ -232,23 +232,30 @@ func setCell(l string, i int, s string) string {
 	return l[:from] + s + l[to:]
 }
 
-// FinishTodo は課題を済みにする。済んだら行を消す決まりのファイルでは消し、ほかでは印だけを変える。
-func FinishTodo(file string, ref TodoRef) (*TodoChange, error) {
+// FinishTodo は課題を済みにする。印を ✅ か [x] に変えるだけで、行は残す。
+func FinishTodo(file string, ref TodoRef) (*TodoChange, error) { return markTodo(file, ref, false) }
+
+// ReopenTodo は済みの課題を、終わっていないものに戻す。
+func ReopenTodo(file string, ref TodoRef) (*TodoChange, error) { return markTodo(file, ref, true) }
+
+func markTodo(file string, ref TodoRef, open bool) (*TodoChange, error) {
 	return editTodo(file, func(d *todoDoc) (*todoPatch, error) {
 		e, err := d.find(ref)
 		if err != nil {
 			return nil, err
 		}
-		if d.drop {
-			return remove(e)
-		}
 		re, mark := checkRe, "x"
 		if e.row {
 			re, mark = rowRe, "✅"
 		}
+		if open {
+			if mark = " "; e.row {
+				mark = "⬜"
+			}
+		}
 		l := lineText(d.lines[e.at])
 		m := re.FindStringSubmatchIndex(l)
-		return &todoPatch{at: e.at, end: e.at + 1, text: e.text, lines: []string{l[:m[2]] + mark + l[m[3]:]}}, nil
+		return &todoPatch{at: e.at, end: e.at + 1, text: e.text, open: open, lines: []string{l[:m[2]] + mark + l[m[3]:]}}, nil
 	})
 }
 
@@ -259,15 +266,11 @@ func RemoveTodo(file string, ref TodoRef) (*TodoChange, error) {
 		if err != nil {
 			return nil, err
 		}
-		return remove(e)
+		if e.nested {
+			return nil, errors.New(lang.T("中に別の課題があるので消せません。TODO.md を開いて直してください", "This has other to-dos inside it. Open TODO.md to delete it"))
+		}
+		return &todoPatch{at: e.at, end: e.end}, nil
 	})
-}
-
-func remove(e *todoEntry) (*todoPatch, error) {
-	if e.nested {
-		return nil, errors.New(lang.T("中に別の課題があるので消せません。TODO.md を開いて直してください", "This has other to-dos inside it. Open TODO.md to delete it"))
-	}
-	return &todoPatch{at: e.at, end: e.end}, nil
 }
 
 // Undo は書き換える前に戻す。新しく作ったものなら、git add も取り消して消す。書き換えたあとで何か変わっていたら戻さない。
@@ -311,7 +314,7 @@ func openTodo(file string) (*todoDoc, []byte, error) {
 func (d *todoDoc) find(ref TodoRef) (*todoEntry, error) {
 	var found []*todoEntry
 	for i := range d.marked {
-		if e := &d.marked[i]; e.open && ref.Key != "" && e.key == ref.Key {
+		if e := &d.marked[i]; ref.Key != "" && e.key == ref.Key {
 			if e.at == ref.Line-1 {
 				return e, nil
 			}
