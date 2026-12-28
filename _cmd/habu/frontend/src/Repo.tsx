@@ -10,7 +10,7 @@ import { Edit, Remove } from "./Register";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, kb, message, stamp, unmerged, unpushed, versions, when, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, kb, merged, message, stamp, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
@@ -133,6 +133,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
   const noTodo = !todos.some((f) => f.label === app.name); // すぐ下に TODO.md が無い(中のフォルダにはあるかもしれない)
   const trees = worktrees(app);
   const branches = unmerged(app);
+  const done = merged(app);
   const setup = [
     [t.tech, (app.tech ?? []).join(" ")],
     [t.version, t.list(versions(app).map((v) => t.versionIn(v.value, v.path)))],
@@ -211,7 +212,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
           )}
           {graph && (graph.lanes ?? []).length > 0 && (
             <div className="drawn" ref={drawn}>
-              <Graph data={graph} picked={picked} remote={!!g.remote} onPick={pick} />
+              <Graph data={graph} merged={done} picked={picked} remote={!!g.remote} onPick={pick} />
             </div>
           )}
           {g.lastCommit && (
@@ -269,11 +270,11 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               <dl className="setup">{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
             </Fold>
           )}
-          {(branches.length > 0 || trees.length > 0) && (
+          {(branches.length > 0 || done.length > 0 || trees.length > 0) && (
             <Fold
               title={t.branchesTitle}
               summary={<>
-                <span>{t.list([branches.length && t.branchesN(branches.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
+                <span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
                 {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
                 {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
               </>}
@@ -284,6 +285,13 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
                   <li key={b.name}>
                     <span className="mono wrap">{b.name}</span>
                     <span className="end branch">{t.notMerged(b.commits)}</span>
+                  </li>
+                ))}
+                {done.map((m) => (
+                  <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
+                    <span className="mono wrap">{m.name}</span>
+                    <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : m.worktree && !m.worktreeMissing ? t.inUse : t.check}</span>
+                    <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
                   </li>
                 ))}
                 {trees.map((w) => (

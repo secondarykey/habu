@@ -2,9 +2,11 @@ package status
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +143,86 @@ func TestReportBranches(t *testing.T) {
 	if s.Group != Doing {
 		t.Errorf("分け方: %s", s.Group)
 	}
+	wantMerged(t, s, "merged 消してよい main と同じ origin/main には無い", "picked 要確認 main に同じ変更(1 コミット、マージ 0) main に無いので断られる")
+}
+
+// 取り込み済みのブランチを、1つずつの文字にして比べる
+func wantMerged(t *testing.T, s *AppStatus, want ...string) {
+	t.Helper()
+	got := []string{}
+	for _, m := range s.Git.Merged {
+		x := m.Name + " 要確認 " + m.In
+		if m.Safe {
+			x = m.Name + " 消してよい " + m.In
+		}
+		switch {
+		case m.Commits > 0:
+			x += fmt.Sprintf(" に同じ変更(%d コミット、マージ %d)", m.Commits, m.Merges)
+		case m.Same:
+			x += " と同じ"
+		default:
+			x += " の前"
+		}
+		if m.NotIn != "" {
+			x += " " + m.NotIn + " には無い"
+		}
+		if m.Refused != "" {
+			x += " " + m.Refused + " に無いので断られる"
+		}
+		if m.Worktree != "" {
+			x += fmt.Sprintf(" worktree %s(無い %v)", m.Worktree, m.WorktreeMissing)
+		}
+		got = append(got, x)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("取り込み済み:\n%s\nほしいもの:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// git branch -d と同じ答えになっているか
+	for _, m := range s.Git.Merged {
+		_, err := git(s.Dir, "branch", "-d", m.Name)
+		if ok := m.Refused == "" && m.Worktree == ""; ok != (err == nil) {
+			t.Errorf("%s: git branch -d で消せるか %v、実際は %v", m.Name, ok, err)
+		}
+	}
+}
+
+func TestMergedBranches(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 1, "branch", "old", "main~1")
+	gitAt(t, dir, 1, "branch", "tracked", "main~1")
+	gitAt(t, dir, 1, "push", "-q", "-u", "origin", "tracked")
+	gitAt(t, dir, 1, "update-ref", "refs/heads/tracked", "main") // push したあとに進めた
+	gitAt(t, dir, 1, "branch", "used", "main")
+	gitAt(t, dir, 1, "worktree", "add", "-q", filepath.Join(filepath.Dir(dir), "tree"), "used")
+	gitAt(t, dir, 1, "branch", "lost", "main")
+	gitAt(t, dir, 1, "worktree", "add", "-q", filepath.Join(filepath.Dir(dir), "gone"), "lost")
+	if err := os.RemoveAll(filepath.Join(filepath.Dir(dir), "gone")); err != nil {
+		t.Fatal(err)
+	}
+	// push していない main にだけ入っている
+	commits(t, dir, "m4")
+	gitAt(t, dir, 1, "branch", "local")
+	commits(t, dir, "m5")
+	wantMerged(t, reportOf(t, dir),
+		"local 消してよい main の前 origin/main には無い",
+		"lost 要確認 origin/main と同じ worktree gone(無い true)",
+		"old 消してよい origin/main の前",
+		"tracked 要確認 origin/main と同じ origin/tracked に無いので断られる",
+		"used 要確認 origin/main と同じ worktree tree(無い false)")
+
+	// 今のブランチにだけ入っている・main にだけ入っている
+	gitAt(t, dir, 1, "branch", "ahead", "main")
+	gitAt(t, dir, 1, "switch", "-q", "-c", "features", "origin/main")
+	commits(t, dir, "f1")
+	gitAt(t, dir, 1, "branch", "part")
+	commits(t, dir, "f2")
+	wantMerged(t, reportOf(t, dir),
+		"ahead 要確認 main と同じ origin/main には無い features に無いので断られる",
+		"lost 要確認 origin/main と同じ worktree gone(無い true)",
+		"part 要確認 features の前 origin/main には無い",
+		"tracked 要確認 origin/main と同じ origin/tracked に無いので断られる",
+		"used 要確認 origin/main と同じ worktree tree(無い false)")
 }
 
 func TestReportWorktrees(t *testing.T) {
@@ -210,7 +292,7 @@ func TestReportJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"changes":[]`, `"unmerged":[]`, `"worktrees":[]`, `"todos":[]`, `"state":"開発中"`, `"unpushed":0`} {
+	for _, want := range []string{`"changes":[]`, `"unmerged":[]`, `"merged":[]`, `"worktrees":[]`, `"todos":[]`, `"state":"開発中"`, `"unpushed":0`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("%s が無い: %s", want, b)
 		}

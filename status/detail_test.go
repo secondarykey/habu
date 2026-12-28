@@ -108,7 +108,7 @@ func TestGraph(t *testing.T) {
 	gitAt(t, dir, 1, "tag", "v1")
 	wantGraph(t, detail(t, dir), "origin origin/main: m1 m2 m3{main origin/main v1}")
 
-	// push していないコミット。取り込んだブランチはマージの点に数える
+	// push していないコミット。取り込んだコミットはマージの点に数え、消していないブランチは線を残す
 	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
 	commits(t, dir, "f1", "f2", "f3")
 	gitAt(t, dir, 1, "switch", "-q", "-c", "side")
@@ -118,7 +118,8 @@ func TestGraph(t *testing.T) {
 	commits(t, dir, "f4", "f5", "f6")
 	wantGraph(t, detail(t, dir),
 		"origin origin/main: m1 m2 m3{origin/main main v1}",
-		"head features 0<0.2: [+3]* merge(3)* f4* f5* f6*")
+		"head features 0<0.2: [+2]* f3* merge(3)* f4* f5* f6*",
+		"merged side 0<1.1 1>1.2: s1* s2*")
 
 	// 取り込んでいないブランチと、どのブランチにも無い worktree のコミット
 	gitAt(t, dir, 1, "switch", "-q", "-c", "claude/x", "HEAD~2")
@@ -131,8 +132,9 @@ func TestGraph(t *testing.T) {
 	commits(t, tree, "w1", "w2", "w3", "w4", "w5")
 	wantGraph(t, detail(t, dir),
 		"origin origin/main: m1 m2 m3{origin/main main v1}",
-		"head features 0<0.2: [+3]* merge(3)* f4* f5* f6*",
-		"branch claude/x 0<1.2: x1*",
+		"head features 0<0.2: [+2]* f3* merge(3)* f4* f5* f6*",
+		"branch claude/x 0<1.3: x1*",
+		"merged side 0<1.1 1>1.2: s1* s2*",
 		"worktree tree 0<0.2: [+2]* w3* w4* w5*")
 }
 
@@ -191,8 +193,8 @@ func TestGraphTags(t *testing.T) {
 	gitAt(t, dir, 1, "switch", "-q", "next")
 	wantGraph(t, detail(t, dir),
 		"origin origin/main 0<1.1 3>1.3: PR{v2 starter-v1} [+3] p4 p5 merge hotfix(2){origin/main main}",
-		"head next: f1{v1} f2 f3* merge main* [+2]* f6* f7* f8* n1*",
-		"tagged v3 0<1.1: h1{v3}")
+		"head next: f1{v1} f2 f3* merge main* [+2]* f6* f7* f8*{features} n1*",
+		"merged hotfix 0<0.3 0>0.4: h1{v3}")
 
 	// main が今のブランチを取り込んだ所も、線でつなぐ
 	gitAt(t, dir, 1, "switch", "-q", "main")
@@ -202,8 +204,52 @@ func TestGraphTags(t *testing.T) {
 	commits(t, dir, "n2")
 	wantGraph(t, detail(t, dir),
 		"origin origin/main 0<1.1 2>1.3 4<1.7: PR{v2 starter-v1} [+4] p5 merge hotfix(2) PR2(8){origin/main main}",
-		"head next: f1{v1} f2 f3 merge main(7) [+3] f7 f8 n1 n2*",
-		"tagged v3 0<1.1: h1{v3}")
+		"head next: f1{v1} f2 f3 merge main(7) [+3] f7 f8{features} n1 n2*",
+		"merged hotfix 0<0.2 0>0.3: h1{v3}")
+}
+
+// 取り込み済みのブランチが、点の名前か、取り込んだ所までの線で出ること
+func TestGraphMerged(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 1, "branch", "old", "main~1")
+	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
+	commits(t, dir, "f1")
+	gitAt(t, dir, 1, "switch", "-q", "-c", "inner")
+	commits(t, dir, "i1", "i2")
+	gitAt(t, dir, 1, "switch", "-q", "features")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge inner", "inner")
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "PR", "features")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	// ほかの線に取り込まれたものは、その線につなぐ
+	wantGraph(t, detail(t, dir),
+		"origin origin/main: m1 m2{old} m3 PR(5){main origin/main}",
+		"merged features 0<0.2 1>0.3: f1 merge inner(3)",
+		"merged inner 0<1.0 1>1.1: i1 i2")
+
+	// 今のブランチには無く、origin/main にだけ取り込まれている
+	gitAt(t, dir, 1, "switch", "-q", "-c", "next", "old")
+	commits(t, dir, "n1")
+	wantGraph(t, detail(t, dir),
+		"origin origin/main 0<1.1: m3 PR(5){origin/main main}",
+		"head next: m1 m2{old} n1*",
+		"merged features 0<0.0 1>0.1: f1 merge inner(3)",
+		"merged inner 0<2.0 1>2.1: i1 i2")
+
+	// 今のブランチが先に取り込んだものは、origin/main がそのあとに取り込んでいても、今のブランチにつなぐ
+	gitAt(t, dir, 1, "branch", "-q", "-D", "inner", "features")
+	gitAt(t, dir, 1, "switch", "-q", "-c", "side", "old")
+	commits(t, dir, "s1")
+	gitAt(t, dir, 1, "switch", "-q", "next")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "PR2", "next")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	gitAt(t, dir, 1, "switch", "-q", "next")
+	wantGraph(t, detail(t, dir),
+		"origin origin/main 0<1.1 2<1.3: m3 PR(5) PR2{origin/main main}",
+		"head next: m1 m2{old} n1 merge side(2)",
+		"merged side 0<1.1 0>1.3: s1")
 }
 
 func TestGraphNoOrigin(t *testing.T) {

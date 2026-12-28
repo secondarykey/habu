@@ -1,6 +1,6 @@
 // status.Report を画面に出す形に直す。分け方(group)は Go 側で決まっていて、ここでは決めない。
 import { Dialogs } from "@wailsio/runtime";
-import type { AppStatus, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
+import type { AppStatus, MergedBranch, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 
 export type Tone = "plain" | "dirty" | "branch" | "danger";
@@ -16,6 +16,7 @@ export const unpushed = (a: AppStatus) => a.git?.unpushed ?? 0;
 export const behind = (a: AppStatus) => a.git?.behind ?? 0;
 export const changes = (a: AppStatus) => a.git?.changes ?? [];
 export const unmerged = (a: AppStatus) => a.git?.unmerged ?? [];
+export const merged = (a: AppStatus) => a.git?.merged ?? [];
 export const worktrees = (a: AppStatus) => a.git?.worktrees ?? [];
 
 export const todoCount = (a: AppStatus) => (a.todos ?? []).reduce((n, t) => n + (t.items?.length ?? 0), 0);
@@ -35,6 +36,17 @@ export const kb = (n: number) => `${(n / 1024).toFixed(1).replace(".0", "")}KB`;
 export const shortName = (a: AppStatus) => (a.name.startsWith(a.category + "/") ? a.name.slice(a.category.length + 1) : a.name);
 
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+/** 取り込み済みのブランチがどこに入っているかと、すぐには消せない理由 */
+export const whereMerged = (m: MergedBranch) =>
+  t.list(
+    [
+      m.merges ? t.mergesOnly(m.in, m.merges) : m.commits ? t.copiedIn(m.in) : m.same ? t.sameAs(m.in) : t.isIn(m.in),
+      m.notIn && t.notYetIn(m.notIn),
+      m.worktree && (m.worktreeMissing ? t.usedByGone(m.worktree) : t.usedBy(m.worktree)),
+      m.refused && t.refused(m.commits ? "" : m.refused),
+    ].filter((x) => !!x).map(String),
+  );
 
 /** 作業途中のアプリに、何が残っているか */
 export function remains(a: AppStatus): Remain[] {

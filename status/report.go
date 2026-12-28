@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,19 +62,20 @@ type AppStatus struct {
 
 // GitStatus は今チェックアウトしているブランチから見た状態。
 type GitStatus struct {
-	Branch     string     `json:"branch"`  // ブランチに居なければ空
-	Remote     string     `json:"remote"`  // origin の URL。無ければ空
-	Remotes    []Remote   `json:"remotes"` // すべてのリモート。origin があれば先頭
-	GitHub     string     `json:"github"`
-	LastCommit *Commit    `json:"lastCommit"`
-	FetchedAt  *time.Time `json:"fetchedAt"` // origin の情報を最後に取得した時刻。記録が無ければ null
-	Unpushed   *int       `json:"unpushed"`  // origin のどのブランチにも無いコミットの数。リモートが無ければ null
-	Upstream   string     `json:"upstream"`  // Ahead・Behind の比べる相手。無ければ空
-	Ahead      int        `json:"ahead"`
-	Behind     int        `json:"behind"`
-	Changes    []Change   `json:"changes"`   // 未コミットの変更
-	Unmerged   []Branch   `json:"unmerged"`  // 今のブランチにも origin の既定のブランチにも入っていないコミットを持つ、ほかのブランチ
-	Worktrees  []Worktree `json:"worktrees"` // このフォルダのほかの作業ツリー
+	Branch     string         `json:"branch"`  // ブランチに居なければ空
+	Remote     string         `json:"remote"`  // origin の URL。無ければ空
+	Remotes    []Remote       `json:"remotes"` // すべてのリモート。origin があれば先頭
+	GitHub     string         `json:"github"`
+	LastCommit *Commit        `json:"lastCommit"`
+	FetchedAt  *time.Time     `json:"fetchedAt"` // origin の情報を最後に取得した時刻。記録が無ければ null
+	Unpushed   *int           `json:"unpushed"`  // origin のどのブランチにも無いコミットの数。リモートが無ければ null
+	Upstream   string         `json:"upstream"`  // Ahead・Behind の比べる相手。無ければ空
+	Ahead      int            `json:"ahead"`
+	Behind     int            `json:"behind"`
+	Changes    []Change       `json:"changes"`   // 未コミットの変更
+	Unmerged   []Branch       `json:"unmerged"`  // 今のブランチにも origin の既定のブランチにも入っていないコミットを持つ、ほかのブランチ
+	Merged     []MergedBranch `json:"merged"`    // 取り込み済みの、ほかのブランチ
+	Worktrees  []Worktree     `json:"worktrees"` // このフォルダのほかの作業ツリー
 }
 
 type Commit struct {
@@ -273,7 +275,7 @@ func (s *AppStatus) group(now time.Time) Group {
 // gitStatus は a のリポジトリを詳しく調べる。changes は changesOf で調べたもの。touch には、最後に動いた時刻の候補を渡す。
 func gitStatus(a *App, changes []Change, touch func(time.Time)) (*GitStatus, error) {
 	dir := a.Dir
-	g := &GitStatus{Remote: a.Remote, Remotes: a.Remotes, GitHub: a.GitHub, Changes: changes, Unmerged: []Branch{}, Worktrees: []Worktree{}}
+	g := &GitStatus{Remote: a.Remote, Remotes: a.Remotes, GitHub: a.GitHub, Changes: changes, Unmerged: []Branch{}, Merged: []MergedBranch{}, Worktrees: []Worktree{}}
 	g.Branch, _ = git(dir, "symbolic-ref", "--short", "-q", "HEAD")
 	if fi, err := os.Stat(filepath.Join(dir, ".git", "FETCH_HEAD")); err == nil && fi.Size() > 0 { // 取得に失敗すると空になる
 		t := fi.ModTime().Truncate(time.Second)
@@ -308,11 +310,15 @@ func gitStatus(a *App, changes []Change, touch func(time.Time)) (*GitStatus, err
 
 // scanOthers は、ほかのブランチと作業ツリーを調べて g に入れる。
 func (g *GitStatus) scanOthers(dir string, touch func(time.Time)) error {
-	g.Unmerged, g.Worktrees = []Branch{}, []Worktree{}
+	g.Unmerged, g.Merged, g.Worktrees = []Branch{}, []MergedBranch{}, []Worktree{}
 	if err := g.scanBranches(dir, touch); err != nil {
 		return err
 	}
-	return g.scanWorktrees(dir, touch)
+	if err := g.scanWorktrees(dir, touch); err != nil {
+		return err
+	}
+	g.markWorktrees()
+	return nil
 }
 
 // upstreamOf は比べる相手。追跡ブランチ → origin の同じ名前 → origin の既定のブランチの順に、あるものを使う。
@@ -344,33 +350,81 @@ func refExists(dir, ref string) bool {
 	return err == nil
 }
 
-// scanBranches は、今のブランチに取り込んでいない手元のブランチを、新しい順に g に入れる。
+// scanBranches は、今のブランチのほかの手元のブランチを、取り込み前(Unmerged)と取り込み済み(Merged)に分けて、新しい順に g に入れる。
 func (g *GitStatus) scanBranches(dir string, touch func(time.Time)) error {
-	s, err := gitRaw(dir, "for-each-ref", "--no-merged=HEAD", "--sort=-committerdate",
-		"--format=%(refname:short)%00%(objectname:short)%00%(committerdate:unix)%00%(subject)", "refs/heads")
+	all, err := localBranches(dir)
 	if err != nil {
 		return err
 	}
+	others := slices.DeleteFunc(slices.Clone(all), func(b localBranch) bool { return b.current })
+	if len(others) == 0 {
+		return nil
+	}
+	name, tip := "HEAD", "" // ブランチに居ないとき
+	if i := slices.IndexFunc(all, func(b localBranch) bool { return b.current }); i >= 0 {
+		name, tip = all[i].name, all[i].tip
+	} else if tip, err = commitOf(dir, "HEAD"); err != nil {
+		return err
+	}
+	head, err := holderOf(dir, name, tip)
+	if err != nil {
+		return err
+	}
+	// 既定のブランチ。origin のものと、手元の同じ名前のもの
+	var defaults []*holder
 	base := defaultBranch(dir)
-	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
-		name, rest, ok := strings.Cut(l, "\x00")
-		if !ok {
-			continue
-		}
-		// --cherry-pick: 同じ変更がリベースなどで別のコミットとして入っていれば、取り込んだとみなす
-		args := []string{"--cherry-pick", "--right-only", "--no-merges", "HEAD...refs/heads/" + name}
-		if base != "" {
-			args = append(args, "^refs/remotes/"+base)
-		}
-		n, err := countCommits(dir, args...)
+	if base != "" {
+		tip, err := commitOf(dir, "refs/remotes/"+base)
 		if err != nil {
 			return err
 		}
-		if n > 0 {
-			b := Branch{Name: name, Commits: n, Last: parseCommit(rest)}
-			touch(b.Last.Time)
-			g.Unmerged = append(g.Unmerged, b)
+		h, err := holderOf(dir, base, tip)
+		if err != nil {
+			return err
 		}
+		defaults = append(defaults, h)
+	}
+	main := ""
+	for _, n := range []string{strings.TrimPrefix(base, "origin/"), "main", "master"} {
+		i := slices.IndexFunc(all, func(b localBranch) bool { return b.name == n })
+		if i < 0 {
+			continue
+		}
+		main = n
+		h := head
+		if n != head.name {
+			if h, err = holderOf(dir, n, all[i].tip); err != nil {
+				return err
+			}
+		}
+		defaults = append(defaults, h)
+		break
+	}
+	for _, b := range others {
+		if !head.merged[b.name] {
+			// --cherry-pick: 同じ変更がリベースなどで別のコミットとして入っていれば、取り込んだとみなす
+			args := []string{"--cherry-pick", "--right-only", "--no-merges", "HEAD...refs/heads/" + b.name}
+			if base != "" {
+				args = append(args, "^refs/remotes/"+base)
+			}
+			n, err := countCommits(dir, args...)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				touch(b.last.Time)
+				g.Unmerged = append(g.Unmerged, Branch{Name: b.name, Commits: n, Last: b.last})
+				continue
+			}
+		}
+		if b.name == main {
+			continue
+		}
+		m, err := b.mergedInto(dir, defaults, head)
+		if err != nil {
+			return err
+		}
+		g.Merged = append(g.Merged, m)
 	}
 	return nil
 }

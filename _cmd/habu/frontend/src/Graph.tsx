@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
-import type { AppStatus, Graph as Data, Lane, Node } from "../bindings/github.com/secondarykey/habu/status";
+import { Fragment, useLayoutEffect, useRef } from "react";
+import type { AppStatus, Graph as Data, Lane, MergedBranch, Node } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
+import { whereMerged } from "./view";
 
 // 横に古い → 新しい。線は Go が並べた順(origin/main、今のブランチ、ほか)に上から置き、分かれた点と取り込んだ点を線でつなぐ。
 const LANE = 58; // 線と線の間
@@ -31,10 +32,6 @@ type Placed = { node: Node; x: number; y: number; w: number; h: number; tone: st
 
 const textWidth = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0xff ? 11 : 6.4), 0);
 const labelWidth = (n: Node | undefined) => (n?.refs?.length ? textWidth(n.refs.join(" ")) : 0);
-const step = (a: Node, b: Node) => {
-  const [p, q] = [labelWidth(a) / 2, labelWidth(b) / 2];
-  return Math.max(STEP, p && q ? p + q + GAP : STEP);
-};
 
 // k 番目の点の色。今のブランチに入っているものは、今のブランチの push で送られる
 const toneOf = (lane: Lane, k: number) => {
@@ -57,7 +54,13 @@ function place(lanes: Lane[]) {
     moved = false;
     lanes.forEach((lane, i) => {
       const nodes = lane.nodes ?? [];
-      nodes.forEach((n, k) => k && push(i, k, xs[i][k - 1] + step(nodes[k - 1], n)));
+      let named = -1; // 手前の、名前の付いた点。間に名前の無い点があっても、名前どうしが重ならないようにする
+      nodes.forEach((n, k) => {
+        if (k) push(i, k, xs[i][k - 1] + STEP);
+        if (!labelWidth(n)) return;
+        if (named >= 0) push(i, k, xs[i][named] + (labelWidth(nodes[named]) + labelWidth(n)) / 2 + GAP);
+        named = k;
+      });
       lane.links?.forEach((l) => {
         const label = labelWidth(nodes[l.node]) / 2 + GAP;
         if (l.into) push(l.lane, l.to, xs[i][l.node] + Math.max(STEP / 2, label));
@@ -103,11 +106,31 @@ function layout(data: Data) {
   return { placed, lines, width: right, height: heightOf(lanes.length) };
 }
 
-type Props = { data: Data; picked: string; remote: boolean; onPick: (hash: string) => void };
+const NAME = 24; // 取り込み済みのブランチの名前は、これより長ければ縮める(全部の名前は title と一覧に出す)
+const SAFE = "✓"; // 消してよいブランチの名前の前に付ける
 
-export default function Graph({ data, picked, remote, onPick }: Props) {
+const cut = (m: MergedBranch) => (m.safe ? SAFE : "") + (m.name.length > NAME ? m.name.slice(0, NAME - 1) + "…" : m.name);
+
+// 点に付いた名前のうち、取り込み済みのブランチのものを、消してよいかが分かる形にする
+function marked(data: Data, merged: MergedBranch[]) {
+  const about = new Map<string, MergedBranch>(); // 出す名前 → ブランチ
+  const name = (r: string, n: Node) => {
+    const m = merged.find((x) => x.name === r && n.hash.startsWith(x.last.hash));
+    if (!m) return r;
+    about.set(cut(m), m);
+    return cut(m);
+  };
+  const lanes = (data.lanes ?? []).map((l) => ({ ...l, nodes: (l.nodes ?? []).map((n) => ({ ...n, refs: n.refs?.map((r) => name(r, n)) ?? null })) }));
+  return { view: { ...data, lanes } as Data, about };
+}
+
+type Props = { data: Data; merged: MergedBranch[]; picked: string; remote: boolean; onPick: (hash: string) => void };
+
+export default function Graph({ data, merged, picked, remote, onPick }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
-  const { placed, lines, width, height } = layout(data);
+  const { view, about } = marked(data, merged);
+  const { placed, lines, width, height } = layout(view);
+  const hint = (m: MergedBranch) => `${m.name}: ${m.safe ? t.deletable + t.stop : ""}${whereMerged(m)}`;
   // 新しいほう(右の端)から見せる
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollLeft = scroll.current.scrollWidth;
@@ -118,11 +141,15 @@ export default function Graph({ data, picked, remote, onPick }: Props) {
     <>
       <div className="graph">
         <div className="lanes" style={{ height }}>
-          {lanes.map((l, i) => (
-            <div key={i} className={"mono " + (l.kind === "worktree" ? "danger" : l.kind)} style={{ top: TOP + i * LANE - 9 }} title={l.name}>
-              {l.name}
-            </div>
-          ))}
+          {lanes.map((l, i) => {
+            const m = l.kind === "merged" ? merged.find((x) => x.name === l.name) : undefined;
+            return (
+              <div key={i} className={"mono " + (l.kind === "worktree" ? "danger" : l.kind)} style={{ top: TOP + i * LANE - 9 }} title={m ? hint(m) : l.name}>
+                {m?.safe && <span className="safe">{SAFE}</span>}
+                {l.name}
+              </div>
+            );
+          })}
         </div>
         <div className="scroll" ref={scroll}>
           <div style={{ width, height }}>
@@ -131,7 +158,14 @@ export default function Graph({ data, picked, remote, onPick }: Props) {
             </svg>
             {placed.map(({ node, x, y, w, h, tone }, i) => (
               <div key={i}>
-                {!!node.refs?.length && <span className="ref" style={{ left: x, top: y - 28 }}>{node.refs.join(" ")}</span>}
+                {!!node.refs?.length && (
+                  <span className="ref" style={{ left: x, top: y - 28 }}>
+                    {node.refs.map((r, k) => {
+                      const m = about.get(r);
+                      return <Fragment key={r}>{k > 0 && " "}{m ? <span className={m.safe ? "safe" : ""} title={hint(m)}>{r}</span> : r}</Fragment>;
+                    })}
+                  </span>
+                )}
                 {node.fold ? (
                   <span className={"node fold " + tone} style={{ left: x - w / 2, top: y - h / 2, width: w, height: h }} title={t.folded(node.commits)}>
                     +{node.commits}
@@ -153,6 +187,7 @@ export default function Graph({ data, picked, remote, onPick }: Props) {
       </div>
       <div className="legend">
         <span>{t.graphHint}</span>
+        {merged.some((m) => m.safe) && <span><span className="safe">{SAFE}</span> {t.deletableBranch}</span>}
         {data.more > 0 && <span>{t.moreBranches(data.more)}</span>}
         {remote && (
           <span className="end">

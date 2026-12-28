@@ -296,6 +296,11 @@ export interface GitStatus {
     "unmerged": Branch[] | null;
 
     /**
+     * 取り込み済みの、ほかのブランチ
+     */
+    "merged": MergedBranch[] | null;
+
+    /**
      * このフォルダのほかの作業ツリー
      */
     "worktrees": Worktree[] | null;
@@ -357,7 +362,7 @@ export interface Lane {
     "name": string;
 
     /**
-     * head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / worktree: どのブランチにも無い worktree のコミット
+     * head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / merged: 取り込み済みの手元のブランチ / worktree: どのブランチにも無い worktree のコミット
      */
     "kind": string;
 
@@ -395,6 +400,59 @@ export interface Link {
      * この線を、相手の線がマージした。そうでなければ、相手の線から分かれたか、この線が相手の線をマージした
      */
     "into": boolean;
+}
+
+/**
+ * MergedBranch は、取り込み前のコミットを持たない手元のブランチ。今のブランチと、手元の main(origin の既定のブランチと同じ名前)は入れない。
+ */
+export interface MergedBranch {
+    "name": string;
+
+    /**
+     * 消してよい。既定のブランチに全部入っていて、使っている所も無く、git branch -d で消せる
+     */
+    "safe": boolean;
+    "last": Commit;
+
+    /**
+     * コミットが入っているブランチ。origin の既定のブランチ、手元の main、今のブランチの順に、先に見つかったもの
+     */
+    "in": string;
+
+    /**
+     * In と同じコミットにある
+     */
+    "same": boolean;
+
+    /**
+     * In には入っているが、まだ入っていない既定のブランチ。無ければ空
+     */
+    "notIn": string;
+
+    /**
+     * どこにも入っていないコミットの数。変更は、別のコミットとして In にある
+     */
+    "commits": number;
+
+    /**
+     * そのうちのマージの数。マージで直した分があるかまでは見ない
+     */
+    "merges": number;
+
+    /**
+     * git branch -d が断る理由になる、このブランチがまだ入っていないブランチ。断らなければ空
+     */
+    "refused": string;
+
+    /**
+     * このブランチを使っている worktree のフォルダ。使っている間は消せない
+     */
+    "worktree": string;
+
+    /**
+     * その worktree のフォルダはもう無い(git worktree prune のあとなら消せる)
+     */
+    "worktreeMissing": boolean;
 }
 
 export interface Node {

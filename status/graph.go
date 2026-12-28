@@ -20,6 +20,7 @@ const (
 	graphBranch = 3 // ほかのブランチの、同じ数
 	graphLanes  = 6 // 今のブランチのほかに出す線の数。超えた分は Graph.More
 	graphMin    = 5 // origin との差が無くても、これだけは前のコミットを出す
+	graphMerged = 6 // 取り込み済みのブランチを、新しいほうから何本まで出すか。残りは一覧(GitStatus.Merged)だけに出す
 )
 
 type Graph struct {
@@ -29,7 +30,7 @@ type Graph struct {
 
 type Lane struct {
 	Name  string `json:"name"`
-	Kind  string `json:"kind"`  // head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / worktree: どのブランチにも無い worktree のコミット
+	Kind  string `json:"kind"`  // head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / merged: 取り込み済みの手元のブランチ / worktree: どのブランチにも無い worktree のコミット
 	Nodes []Node `json:"nodes"` // 古い順
 	Links []Link `json:"links"` // ほかの線とのつながり
 }
@@ -68,6 +69,10 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		name = lang.T("(ブランチに居ない)", "(not on a branch)")
 	}
 	refs := graphRefs(dir, g)
+	merged := g.Merged[:min(len(g.Merged), graphMerged)]
+	for _, m := range merged {
+		refs[m.tip] = append(refs[m.tip], m.Name)
+	}
 	base := defaultBranch(dir)
 	// 幹。ほかの線は、これとのつながりで描く。ふつうは今のブランチの線で、
 	// 今のブランチが main の線の上にある(同じか、遅れているだけの)ときは main の線にする
@@ -183,6 +188,9 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			}
 		}
 	}
+	for _, m := range merged {
+		wants = append(wants, want{m.Name, "merged", m.tip, false})
+	}
 	heads := []string{tip}
 	for _, w := range wants {
 		heads = append(heads, w.head)
@@ -223,6 +231,8 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	type branch struct {
 		want
 		items []chainItem
+		on    *relation // 幹ではなくほかの線に取り込まれたものなら、その線との関係。値は、線の新しいほうからの番号
+		into  string    // その線の head
 	}
 	var branches []branch
 	seen := map[string]bool{}
@@ -236,6 +246,48 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			continue // 幹か、ほかの線の上にある
 		}
 		seen[w.head] = true
+		if w.kind == "merged" { // 線の名前で分かる
+			if refs[w.head] = slices.DeleteFunc(refs[w.head], func(r string) bool { return r == w.name }); len(refs[w.head]) == 0 {
+				delete(refs, w.head)
+			}
+		}
+		if w.kind == "merged" {
+			// 先に決めた線に取り込まれていれば、そこへつなぐ。後ろのものほど、幹から遠い
+			var found *branch
+			for _, b := range slices.Backward(branches) {
+				line := make(map[string]int, len(b.items))
+				for i, it := range b.items {
+					line[it.hash] = len(b.items) - 1 - i
+				}
+				on, err := relate(dir, line, []string{b.head, w.head})
+				if err != nil {
+					return nil, err
+				}
+				m, ok := on.into[w.head]
+				if !ok {
+					continue
+				}
+				merge := b.items[len(b.items)-1-m].hash
+				if i, ok := rel.into[w.head]; ok {
+					if j, ok := rel.into[merge]; !ok || i != j {
+						continue // 幹のほうが、この線を通さずに先に取り込んでいる
+					}
+				}
+				// 線の始まりより前に取り込まれていれば、何も残らない
+				items, err := chainItems(dir, w.head, []string{"--not", merge + "^1"}, func(h string) bool { return mine[h] })
+				if err != nil {
+					return nil, err
+				}
+				if len(items) > 0 {
+					found = &branch{w, items, on, b.head}
+					break
+				}
+			}
+			if found != nil {
+				branches = append(branches, *found)
+				continue
+			}
+		}
 		// 線に出すのは、まだ取り込んでいないか、一番新しい所を取り込んだマージより前には無かったコミット
 		into := -1
 		if i, ok := rel.into[w.head]; ok {
@@ -263,7 +315,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		if err != nil {
 			return nil, err
 		}
-		branches = append(branches, branch{w, items})
+		branches = append(branches, branch{want: w, items: items})
 	}
 	if len(branches) > graphLanes {
 		out.More = len(branches) - graphLanes
@@ -278,18 +330,28 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		return rel.from[a.items[0].hash] < rel.from[b.items[0].hash]
 	})
 
-	// 線ごとの、点にするものと、幹とのつながり(Link.Node は items の番号、Link.To は chain の番号)
+	// 線ごとの、点にするものと、つながり(Link.Node は items の番号。Link.Lane は相手の branches の番号で、幹なら -1。Link.To は相手の items の番号で、幹なら chain の番号)
 	keeps, links := make([]map[int]bool, len(branches)), make([][]Link, len(branches))
 	for k, b := range branches {
 		keep := map[int]bool{}
 		n := len(b.items)
+		on, lane := rel, -1
+		if b.on != nil {
+			on, lane = b.on, slices.IndexFunc(branches, func(x branch) bool { return x.head == b.into })
+		}
+		to := func(node, i int, into bool) Link { // i は相手の線の、新しいほうからの番号
+			if lane >= 0 {
+				i = len(branches[lane].items) - 1 - i
+			}
+			return Link{Node: node, Lane: lane, To: i, Into: into}
+		}
 		into := func(i int) int { // items[i] を取り込んだマージが、次のコミットを取り込んでいなければ、その番号
-			m, ok := rel.into[b.items[i].hash]
+			m, ok := on.into[b.items[i].hash]
 			if !ok {
 				return -1
 			}
 			if i+1 < n {
-				if next, ok := rel.into[b.items[i+1].hash]; ok && next == m {
+				if next, ok := on.into[b.items[i+1].hash]; ok && next == m {
 					return -1
 				}
 			}
@@ -306,16 +368,20 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			keep[merged[0]], keep[merged[len(merged)-1]] = true, true
 		}
 		for i, it := range b.items {
-			from, ok := rel.from[it.hash]
-			if ok && (i == 0 || keep[i] && from != rel.from[b.items[i-1].hash]) {
-				links[k] = append(links[k], Link{Node: i, To: from})
+			from, ok := on.from[it.hash]
+			if ok && (i == 0 || keep[i] && from != on.from[b.items[i-1].hash]) {
+				links[k] = append(links[k], to(i, from, false))
+			} else if from, ok := rel.from[it.hash]; ok && i == 0 { // 相手の線の始まりより前で、幹から分かれた
+				links[k] = append(links[k], Link{Node: i, Lane: -1, To: from})
 			}
 			if m := into(i); m >= 0 && keep[i] {
-				links[k] = append(links[k], Link{Node: i, To: m, Into: true})
+				links[k] = append(links[k], to(i, m, true))
 			}
 		}
 		for _, l := range links[k] {
-			reach(l.To)
+			if l.Lane < 0 {
+				reach(l.To)
+			}
 		}
 		keeps[k] = keep
 	}
@@ -342,7 +408,11 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	for _, ls := range links {
 		for _, l := range ls {
-			keep[last-l.To] = true
+			if l.Lane < 0 {
+				keep[last-l.To] = true
+			} else {
+				keeps[l.Lane][l.To] = true
+			}
 		}
 	}
 	for i := range graphBranch {
@@ -370,11 +440,23 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		}
 		out.Lanes = append(out.Lanes, head)
 	}
+	folded, places := make([][]Node, len(branches)), make([][]int, len(branches))
+	lanes := make([]int, len(branches)) // Lanes の何番目に入れるか
+	next := len(out.Lanes)
 	for k, b := range branches {
-		nodes, on := foldItems(b.items, keeps[k], refs)
+		folded[k], places[k] = foldItems(b.items, keeps[k], refs)
+		if b.name != base {
+			lanes[k] = next
+			next++
+		}
+	}
+	for k, b := range branches {
+		nodes := folded[k]
 		for i, l := range links[k] {
-			l.Node, l.Lane, l.To = on[l.Node], at, where[last-l.To]-from
-			if l.To < 0 { // 分ける前の、main の線のほう
+			l.Node = places[k][l.Node]
+			if l.Lane >= 0 {
+				l.Lane, l.To = lanes[l.Lane], places[l.Lane][l.To]
+			} else if l.Lane, l.To = at, where[last-l.To]-from; l.To < 0 { // 分ける前の、main の線のほう
 				l.Lane, l.To = 0, l.To+from
 			}
 			links[k][i] = l
