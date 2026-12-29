@@ -9,6 +9,7 @@ export {
 export type {
     BranchDeleted,
     Edited,
+    Opener,
     Settings,
     State,
     TodoEdited

@@ -22,16 +22,17 @@ import (
 
 // Options は App の動かし方。空の項目は既定のものになる。
 type Options struct {
-	Data         string                 // データ(projects.json・INBOX.md)のフォルダ(既定: status.DefaultData)
-	Version      string                 // 画面に出す版
-	Open         func(string) error     // URL かフォルダを、OS で関連付けられたもので開く
-	Terminal     func(dir string) error // フォルダでターミナルを開く。無ければ画面にボタンを出さない
-	TerminalName string                 // ターミナルの名前(Git Bash など)。空なら「ターミナル」
-	LogErr       error                  // ログを残す準備ができなかった理由。画面で知らせる
-	Language     string                 // OS の言語(ja / en)。設定が「システム既定」のときに使う。空なら ja
-	OnSettings   func(Settings)         // 設定が変わったときに呼ぶ
-	OpenDoc      func(app, path string) // Markdown を、別のウィンドウで開く
-	Cache        string                 // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
+	Data         string                                // データ(projects.json・INBOX.md)のフォルダ(既定: status.DefaultData)
+	Version      string                                // 画面に出す版
+	Open         func(string) error                    // URL かフォルダを、OS で関連付けられたもので開く
+	Terminal     func(dir string) error                // フォルダでターミナルを開く。無ければ画面にボタンを出さない
+	Run          func(program, args, dir string) error // 足したプログラムを dir で動かす。args の DirMark は dir にする
+	TerminalName string                                // ターミナルの名前(Git Bash など)。空なら「ターミナル」
+	LogErr       error                                 // ログを残す準備ができなかった理由。画面で知らせる
+	Language     string                                // OS の言語(ja / en)。設定が「システム既定」のときに使う。空なら ja
+	OnSettings   func(Settings)                        // 設定が変わったときに呼ぶ
+	OpenDoc      func(app, path string)                // Markdown を、別のウィンドウで開く
+	Cache        string                                // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
 }
 
 // App は画面から呼ばれる。
@@ -522,7 +523,7 @@ func (a *App) Diff(app, source string, file status.File) (*status.Diff, error) {
 	return status.FileDiff(s.Dir, source, file)
 }
 
-// Open は app を where で開く。
+// Open は app を where で開く。where は Opener.ID か OpenGitHub。
 func (a *App) Open(app, where string) error {
 	s, err := a.find(app)
 	if err != nil {
@@ -530,6 +531,9 @@ func (a *App) Open(app, where string) error {
 	}
 	if where == OpenTerminal && a.opt.Terminal != nil {
 		return a.opt.Terminal(s.Dir)
+	}
+	if ok, err := a.run(where, s.Dir); ok {
+		return err
 	}
 	t, err := target(s, where)
 	if err != nil {

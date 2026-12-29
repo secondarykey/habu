@@ -21,7 +21,7 @@ const FETCHES = 8; // origin をまとめて取得するときに、同時に取
 const GEAR =
   "M6.8 3.1L6.9 1.1L9.1 1.1L9.2 3.1L10.6 3.7L12.1 2.3L13.7 3.9L12.3 5.4L12.9 6.8L14.9 6.9L14.9 9.1L12.9 9.2L12.3 10.6L13.7 12.1L12.1 13.7L10.6 12.3L9.2 12.9L9.1 14.9L6.9 14.9L6.8 12.9L5.4 12.3L3.9 13.7L2.3 12.1L3.7 10.6L3.1 9.2L1.1 9.1L1.1 6.9L3.1 6.8L3.7 5.4L2.3 3.9L3.9 2.3L5.4 3.7Z";
 
-export type OpenIn = (app: string, where: "claude" | "code" | "folder" | "terminal" | "github") => void;
+export type OpenIn = (app: string, where: string) => void; // where は Opener の id か "github"
 
 export type Failure = { name: string; error: string; at: number };
 
@@ -98,17 +98,18 @@ export default function App({ first, failure }: { first: State | null; failure: 
     return () => clearTimeout(timer);
   }, [undo]);
 
-  const change = async (next: Values) => {
+  const change = async (next: Values): Promise<string> => {
     try {
       const s = await api.SaveSettings(next);
-      if (!s) return;
+      if (!s) return "";
       const before = document.documentElement.lang;
       apply(s);
       setSettings(s.settings);
       setTerminal(s.terminal);
       if (s.language !== before) rescan(); // 調べた結果にも、Go で作った文が入っている
+      return "";
     } catch (e) {
-      setNotice(message(e));
+      return message(e);
     }
   };
   const closeSettings = () => {
@@ -265,7 +266,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
               <button className="button" onClick={register}>{t.register}</button>
             </div>
           ) : (
-            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onEdited={onEdited} onRemoved={onRemoved} />
+            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={settings?.openers ?? []} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onEdited={onEdited} onRemoved={onRemoved} />
           )}
           {/* 絞り込みや開いたものが、プロジェクトを開いて戻っても残るように、出したまま隠す */}
           {report && apps.length > 0 && (
@@ -293,7 +294,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
         <Confirm title={t.fetchTitle(withOrigin.length)} lines={[t.fetchSlow, t.fetchThen]} action={t.fetchStart} onDone={() => answer(true)} onCancel={() => answer(false)} />
       )}
 
-      {setting && settings && <Settings value={settings} onChange={change} onClose={closeSettings} />}
+      {setting && settings && <Settings value={settings} terminal={terminal} onChange={change} onClose={closeSettings} />}
 
       <footer className="status">
         <span role="status">

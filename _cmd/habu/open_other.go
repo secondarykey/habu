@@ -4,11 +4,13 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 
+	"github.com/secondarykey/habu/api"
 	"github.com/secondarykey/habu/lang"
 )
 
@@ -30,6 +32,21 @@ func openExternal(target string) error {
 		name = "open"
 	}
 	return exec.Command(name, target).Run()
+}
+
+// runProgram は program を dir で動かす。引数は空白で区切るだけで、" で囲んだものには、まだ対応していない。
+func runProgram(program, args, dir string) error {
+	xs := strings.Fields(args)
+	for i := range xs {
+		xs[i] = strings.ReplaceAll(xs[i], api.DirMark, dir)
+	}
+	cmd := exec.Command(program, xs...)
+	cmd.Dir = dir
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf(lang.T("開けませんでした: %w", "Could not open: %w"), err)
+	}
+	go cmd.Wait()
+	return nil
 }
 
 // terminal は、Windows のほかではまだ開けない。

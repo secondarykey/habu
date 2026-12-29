@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/secondarykey/habu/api"
 	"github.com/secondarykey/habu/lang"
 	"github.com/wailsapp/wails/v3/pkg/w32"
 	"golang.org/x/sys/windows"
@@ -27,12 +28,22 @@ func systemLanguage() string {
 }
 
 // openExternal は URL かフォルダを、Windows で関連付けられたもので開く。
-func openExternal(target string) error { return shellOpen(target, "") }
+func openExternal(target string) error { return shellOpen(target, "", "") }
 
-// shellOpen は target を開く。プログラムなら dir で動かす(空なら今のフォルダ)。
+// runProgram は program を dir で動かす。
+func runProgram(program, args, dir string) error {
+	// 名前だけを ShellExecute に渡すと、dir の中の同じ名前のものが動くことがあるので、先に場所を決める
+	file, err := exec.LookPath(program)
+	if err != nil {
+		return fmt.Errorf(lang.T("プログラムが見つかりません: %s", "Program not found: %s"), program)
+	}
+	return shellOpen(file, api.FillArgs(args, dir), dir)
+}
+
+// shellOpen は target を開く。プログラムなら args を渡して dir で動かす(空なら今のフォルダ)。
 //
 // フォルダも claude:// も同じやり方で開け、関連付けが無いときに画面で知らせられるよう、ShellExecute を直接呼ぶ。
-func shellOpen(target, dir string) error {
+func shellOpen(target, args, dir string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	// 開く相手によっては COM が要る。すでに用意されていてもエラー(S_FALSE)が返るが、そのまま使える
@@ -43,14 +54,19 @@ func shellOpen(target, dir string) error {
 	if err != nil {
 		return err
 	}
-	var cwd *uint16
+	var params, cwd *uint16
+	if args != "" {
+		if params, err = windows.UTF16PtrFromString(args); err != nil {
+			return err
+		}
+	}
 	if dir != "" {
 		if cwd, err = windows.UTF16PtrFromString(dir); err != nil {
 			return err
 		}
 	}
 	verb, _ := windows.UTF16PtrFromString("open")
-	err = windows.ShellExecute(0, verb, p, nil, cwd, windows.SW_SHOWNORMAL)
+	err = windows.ShellExecute(0, verb, p, params, cwd, windows.SW_SHOWNORMAL)
 	switch err {
 	case nil:
 		return nil
@@ -70,7 +86,7 @@ func terminal() (name string, open func(dir string) error) {
 		if wt, err := exec.LookPath("wt.exe"); err == nil {
 			return start(exec.Command(wt, "-d", "."), dir) // パスの ; を区切りと読まれないように、今のフォルダで渡す
 		}
-		return shellOpen("cmd.exe", dir) // exec で動かすと、標準入力が空なのですぐ閉じる
+		return shellOpen("cmd.exe", "", dir) // exec で動かすと、標準入力が空なのですぐ閉じる
 	}
 }
 

@@ -117,7 +117,7 @@ export function Inspect(dir: string): $CancellablePromise<status$0.Folder | null
 }
 
 /**
- * Open は app を where で開く。
+ * Open は app を where で開く。where は Opener.ID か OpenGitHub。
  */
 export function Open(app: string, where: string): $CancellablePromise<void> {
     return $Call.ByID(6621630, app, where);

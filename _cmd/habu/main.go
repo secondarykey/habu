@@ -63,6 +63,7 @@ func run() int {
 		Version:      displayVersion(),
 		Open:         openExternal,
 		Terminal:     openTerminal,
+		Run:          runProgram,
 		TerminalName: terminalName,
 		LogErr:       logErr,
 		Language:     systemLanguage(),

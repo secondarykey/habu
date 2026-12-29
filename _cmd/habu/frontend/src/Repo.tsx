@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { App as api } from "../bindings/github.com/secondarykey/habu/api";
+import { App as api, type Opener } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type MergedBranch, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
 import Confirm from "./Confirm";
@@ -13,7 +13,7 @@ import OpenDoc from "./OpenDoc";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, openerName, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
@@ -21,6 +21,7 @@ type Props = {
   app: AppStatus;
   generated: string; // 全体を調べ直した時刻。変わったら、ここも調べ直す
   terminal: string; // ターミナルを開くボタンの名前。空なら出さない
+  openers: Opener[]; // フォルダを開くボタン
   groups: string[];
   todoEdits: number; // TODO.md を書き換えた回数。変わったら、未コミットも調べ直す
   on: OnTodo;
@@ -30,7 +31,7 @@ type Props = {
 };
 
 // 1つのリポジトリ。アプリを切り替えるたびに作り直される(App.tsx の key)。
-export default function Repo({ app, generated, terminal, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
+export default function Repo({ app, generated, terminal, openers, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [comparing, setComparing] = useState(false); // 「ブランチ」を開いている。グラフは、開いているときだけ調べる
@@ -197,10 +198,9 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
           {app.readme && <span className="readme">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
         </div>
         <div className="buttons">
-          <button className="button" onClick={() => onOpen(app.name, "claude")}>{t.openClaude}</button>
-          <button className="button" onClick={() => onOpen(app.name, "code")}>VS Code</button>
-          <button className="button" onClick={() => onOpen(app.name, "folder")}>{t.folder}</button>
-          {terminal && <button className="button" onClick={() => onOpen(app.name, "terminal")}>{terminal}</button>}
+          {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => (
+            <button key={o.id} className="button" onClick={() => onOpen(app.name, o.id)} title={o.program || undefined}>{openerName(o, terminal)}</button>
+          ))}
           {g?.github && <button className="button" onClick={() => onOpen(app.name, "github")}>GitHub</button>}
         </div>
       </header>

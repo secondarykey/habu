@@ -36,6 +36,31 @@ export interface Edited {
 }
 
 /**
+ * Opener は、アプリごとの画面でフォルダを開くボタン1つ。GitHub はプログラムではないので、ここには入れない。
+ */
+export interface Opener {
+    /**
+     * はじめからあるもの(OpenClaude など)か、足したプログラムの番号
+     */
+    "id": string;
+
+    /**
+     * ボタンの名前。はじめからあるものは空で、名前は画面が決める
+     */
+    "name": string;
+
+    /**
+     * 動かすプログラム。はじめからあるものは空
+     */
+    "program": string;
+
+    /**
+     * プログラムに渡す引数。DirMark はフォルダになる
+     */
+    "args": string;
+}
+
+/**
  * Settings は画面の設定。
  */
 export interface Settings {
@@ -48,6 +73,11 @@ export interface Settings {
      * system / light / dark
      */
     "theme": string;
+
+    /**
+     * フォルダを開くボタン。ファイルでは、はじめの並びのままなら null
+     */
+    "openers": Opener[] | null;
 }
 
 /**

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -497,26 +498,27 @@ func TestSettings(t *testing.T) {
 	}
 	want := func(a *App, s Settings, language, terminal string) {
 		t.Helper()
-		if st := a.State(); st.Settings != s || st.Language != language || st.Terminal != terminal {
+		if st := a.State(); !reflect.DeepEqual(st.Settings, s) || st.Language != language || st.Terminal != terminal {
 			t.Fatalf("%+v", st)
 		}
 	}
+	def := defaultOpeners()
 	a := open("en")
-	want(a, Settings{System, System}, "en", "Terminal")
+	want(a, Settings{System, System, def}, "en", "Terminal")
 	if err := a.Open("no", OpenFolder); err == nil || err.Error() != "Project not found: no" {
 		t.Fatal(err)
 	}
 
-	if st, err := a.SaveSettings(Settings{"ja", "light"}); err != nil || st.Language != "ja" || st.Terminal != "ターミナル" {
+	if st, err := a.SaveSettings(Settings{"ja", "light", nil}); err != nil || st.Language != "ja" || st.Terminal != "ターミナル" {
 		t.Fatalf("%+v, %v", st, err)
 	}
-	want(open("en"), Settings{"ja", "light"}, "ja", "ターミナル")
+	want(open("en"), Settings{"ja", "light", def}, "ja", "ターミナル")
 
-	if _, err := a.SaveSettings(Settings{"fr", ""}); err != nil {
+	if _, err := a.SaveSettings(Settings{"fr", "", nil}); err != nil {
 		t.Fatal(err)
 	}
-	want(open("ja"), Settings{System, System}, "ja", "ターミナル")
+	want(open("ja"), Settings{System, System, def}, "ja", "ターミナル")
 
 	write(t, filepath.Join(data, SettingsFile), "{")
-	want(open("en"), Settings{System, System}, "en", "Terminal")
+	want(open("en"), Settings{System, System, def}, "en", "Terminal")
 }

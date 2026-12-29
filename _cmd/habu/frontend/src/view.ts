@@ -1,5 +1,6 @@
 // status.Report を画面に出す形に直す。分け方(group)は Go 側で決まっていて、ここでは決めない。
 import { Dialogs } from "@wailsio/runtime";
+import type { Opener } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, MergedBranch, Todo, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 
@@ -123,3 +124,16 @@ export async function chooseFolder(title: string): Promise<string> {
     return ""; // Windows では、取り消すとエラーになる
   }
 }
+
+/** プログラムを選ぶ。取り消したら空 */
+export async function chooseProgram(title: string): Promise<string> {
+  try {
+    return await Dialogs.OpenFile({ CanChooseFiles: true, Title: title, Filters: [{ DisplayName: t.programs, Pattern: "*.exe;*.cmd;*.bat;*.lnk" }] });
+  } catch {
+    return ""; // Windows では、取り消すとエラーになる
+  }
+}
+
+/** 「開く」ボタンの名前。はじめからあるものは、ここで決める */
+export const openerName = (o: Opener, terminal: string) =>
+  ({ claude: t.openClaude, code: "VS Code", folder: t.folder, terminal: terminal || t.terminal })[o.id] ?? o.name;

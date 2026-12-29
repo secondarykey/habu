@@ -18,19 +18,22 @@ const System = "system"
 
 // Settings は画面の設定。
 type Settings struct {
-	Language string `json:"language"` // system / ja / en
-	Theme    string `json:"theme"`    // system / light / dark
+	Language string   `json:"language"` // system / ja / en
+	Theme    string   `json:"theme"`    // system / light / dark
+	Openers  []Opener `json:"openers"`  // フォルダを開くボタン。ファイルでは、はじめの並びのままなら null
 }
 
-// clean は、空や知らない値を System にする。
-func (s Settings) clean() Settings {
+// clean は、空や知らない値を System にする。使えない Openers は除いて、その理由を返す。
+func (s Settings) clean() (Settings, error) {
 	if !slices.Contains([]string{lang.Japanese, lang.English}, s.Language) {
 		s.Language = System
 	}
 	if !slices.Contains([]string{"light", "dark"}, s.Theme) {
 		s.Theme = System
 	}
-	return s
+	var err error
+	s.Openers, err = cleanOpeners(s.Openers)
+	return s, err
 }
 
 func (a *App) settingsFile() string { return filepath.Join(a.opt.Data, SettingsFile) }
@@ -41,7 +44,11 @@ func (a *App) loadSettings() {
 	if err := readJSON(a.settingsFile(), &s); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Warn("設定を読めないので、既定の設定で動かします", "err", err)
 	}
-	a.useSettings(s.clean())
+	s, err := s.clean()
+	if err != nil {
+		log.Warn("使えない「開く」ボタンを除きました", "err", err)
+	}
+	a.useSettings(s)
 }
 
 func (a *App) useSettings(s Settings) {
@@ -73,12 +80,19 @@ func (a *App) Settings() Settings {
 func (a *App) SaveSettings(s Settings) (*State, error) {
 	a.edit.Lock()
 	defer a.edit.Unlock()
-	s = s.clean()
-	if err := writeJSON(a.settingsFile(), s); err != nil {
+	s, err := s.clean()
+	if err != nil {
+		return nil, err
+	}
+	saved := s
+	if slices.Equal(s.Openers, defaultOpeners()) {
+		saved.Openers = nil // あとの版で、はじめの並びが変わったら、それに合わせる
+	}
+	if err := writeJSON(a.settingsFile(), saved); err != nil {
 		return nil, err
 	}
 	a.useSettings(s)
-	log.Info("設定を変えました", "language", s.Language, "theme", s.Theme)
+	log.Info("設定を変えました", "language", s.Language, "theme", s.Theme, "openers", len(s.Openers))
 	if a.opt.OnSettings != nil {
 		a.opt.OnSettings(s)
 	}
