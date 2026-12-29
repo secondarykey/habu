@@ -10,6 +10,7 @@ type Props = {
   path: string; // はじめに出す Markdown。アプリのフォルダからの相対
   version: number; // 変わったら読み直す
   onNotice: (text: string) => void;
+  onPath: (path: string) => void; // 出しているものが変わった。閉じたときは、はじめに出すものを渡す
 };
 
 type Page = {
@@ -18,7 +19,7 @@ type Page = {
 };
 
 /** Markdown を読む欄。中のほかの Markdown へのリンクは、同じ所に出す */
-export default function Doc({ app, path, version, onNotice }: Props) {
+export default function Doc({ app, path, version, onNotice, onPath }: Props) {
   const [page, setPage] = useState<Page | null>(null);
   const [back, setBack] = useState<{ path: string; top: number }[]>([]); // 前に見ていたもの
   const [error, setError] = useState("");
@@ -42,6 +43,11 @@ export default function Doc({ app, path, version, onNotice }: Props) {
     };
     // now は、読んだ結果で変わるので見ない
   }, [app, version]);
+
+  useEffect(() => {
+    onPath(now);
+    return () => onPath(path);
+  }, [now, path, onPath]);
 
   const html = useMemo(() => page && { __html: render(page.file.text, app, page.file.path) }, [app, page?.file.text, page?.file.path]);
 

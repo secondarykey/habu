@@ -30,6 +30,7 @@ type Options struct {
 	LogErr       error                  // ログを残す準備ができなかった理由。画面で知らせる
 	Language     string                 // OS の言語(ja / en)。設定が「システム既定」のときに使う。空なら ja
 	OnSettings   func(Settings)         // 設定が変わったときに呼ぶ
+	OpenDoc      func(app, path string) // Markdown を、別のウィンドウで開く
 	Cache        string                 // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
 }
 

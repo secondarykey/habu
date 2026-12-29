@@ -23,6 +23,15 @@ func (a *App) Doc(app, path string) (*status.Doc, error) {
 	return status.ReadDoc(s.Dir, path)
 }
 
+// OpenDoc は app の中の Markdown を、別のウィンドウで開く。
+func (a *App) OpenDoc(app, path string) error {
+	if _, err := a.Doc(app, path); err != nil { // 読めないものは、空のウィンドウを出さずに知らせる
+		return err
+	}
+	a.opt.OpenDoc(app, path)
+	return nil
+}
+
 // OpenFile は、Markdown からリンクしてある app の中のファイルを VS Code で、フォルダをエクスプローラーで開く。
 // 関連付けられたアプリでは開かない。リンクを押しただけで、プログラムが動くことがあるため。
 func (a *App) OpenFile(app, path string) error {

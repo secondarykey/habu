@@ -9,6 +9,7 @@ package main
 import (
 	"embed"
 	"flag"
+	"net/url"
 	"os"
 	"strings"
 
@@ -56,6 +57,7 @@ func run() int {
 
 	terminalName, openTerminal := terminal()
 	paint := func() {} // ウィンドウの地の色を、今のテーマに合わせる
+	var openDoc func(app, path string)
 	svc, err := api.New(api.Options{
 		Data:         *data,
 		Version:      displayVersion(),
@@ -65,6 +67,7 @@ func run() int {
 		LogErr:       logErr,
 		Language:     systemLanguage(),
 		OnSettings:   func(api.Settings) { paint() },
+		OpenDoc:      func(app, path string) { openDoc(app, path) },
 	})
 	if err != nil {
 		log.Error("起動できません", "err", err)
@@ -108,7 +111,34 @@ func run() int {
 		BackgroundColour: background(), // 画面が出るまでと、大きさを変えているあいだに見える
 		URL:              "/",
 	})
-	paint = func() { window.SetBackgroundColour(background()) }
+	// 読むだけのウィンドウを残すと、もう一度起動しても元のウィンドウを出せないので、一緒に閉じる
+	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { app.Quit() })
+	paint = func() {
+		for _, w := range app.Window.GetAll() {
+			w.SetBackgroundColour(background())
+		}
+		app.Event.Emit("settings") // Markdown のウィンドウの色と言葉も変える(DocWindow.tsx)
+	}
+	openDoc = func(name, path string) {
+		q := url.Values{"app": {name}, "doc": {path}}.Encode()
+		if w, ok := app.Window.GetByName(q); ok {
+			w.UnMinimise()
+			w.Focus()
+			app.Event.Emit("doc", q) // 中のリンクから別のものへ移っていたら、頼まれたものに戻す
+			return
+		}
+		app.Window.NewWithOptions(application.WebviewWindowOptions{
+			Name:             q,
+			Title:            path + " - " + name,
+			Width:            960,
+			Height:           860,
+			MinWidth:         480,
+			MinHeight:        320,
+			Frameless:        true,
+			BackgroundColour: background(),
+			URL:              "/?" + q,
+		})
+	}
 	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { paint() })
 	if err := app.Run(); err != nil {
 		log.Error("異常終了", "err", err)

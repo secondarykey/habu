@@ -66,7 +66,7 @@ main { container-type: inline-size; flex: 1; min-width: 0; overflow-y: auto; scr
 .titlebar { flex: none; height: 38px; display: flex; align-items: center; justify-content: space-between; padding-left: 16px; background: var(--bar); border-bottom: 1px solid var(--rule); user-select: none; --wails-draggable: drag; }
 .brand { height: 28px; margin-left: -8px; border-radius: 6px; padding: 0 8px; font-weight: 700; letter-spacing: 0.04em; --wails-draggable: no-drag; }
 .brand:hover { background: var(--hover); }
-.controls { display: flex; height: 100%; --wails-draggable: no-drag; }
+.controls { flex: none; display: flex; height: 100%; --wails-draggable: no-drag; }
 .controls button { width: 44px; display: grid; place-items: center; }
 .controls button:hover { background: var(--hover); }
 .controls .close:hover { background: #b3382c; }
@@ -298,7 +298,13 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .folding svg.open { transform: rotate(90deg); }
 /* README などの Markdown */
 .closed .reread { display: none; }
+.heading .update + .update { margin-left: -6px; }
 .doc { border-top: 1px solid var(--line); padding-top: 12px; scroll-margin-top: 40px; }
+/* 読むだけのウィンドウ */
+.title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--sub); }
+.title-text strong { margin-right: 8px; color: var(--text); }
+.titlebar .update { flex: none; margin: 0 8px 0 auto; --wails-draggable: no-drag; }
+.reading .doc { max-width: 860px; margin: 0 auto; border-top: 0; }
 .where { position: sticky; top: -22px; z-index: 1; display: flex; align-items: baseline; gap: 10px; margin: -12px 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); padding: 8px 0; font-size: 12px; color: var(--sub); }
 .markdown { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .markdown > :first-child { margin-top: 0; }

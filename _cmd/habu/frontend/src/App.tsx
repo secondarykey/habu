@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Window } from "@wailsio/runtime";
 import { App as api, type Settings as Values, type State, type TodoEdited } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, type AppStatus, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
@@ -9,6 +8,7 @@ import Settings, { apply } from "./Settings";
 import Sidebar from "./Sidebar";
 import Split from "./Split";
 import { t } from "./text";
+import Titlebar from "./Titlebar";
 import type { OnTodo } from "./TodoList";
 import Todos from "./Todos";
 import Work from "./Work";
@@ -226,20 +226,9 @@ export default function App({ first, failure }: { first: State | null; failure: 
 
   return (
     <div className="window">
-      <header className="titlebar" onDoubleClick={() => Window.ToggleMaximise()}>
+      <Titlebar>
         <button className="brand" title={t.showWork} onClick={() => openPage("work")} onDoubleClick={(e) => e.stopPropagation()}>habu</button>
-        <div className="controls" onDoubleClick={(e) => e.stopPropagation()}>
-          <button aria-label={t.minimise} onClick={() => Window.Minimise()}>
-            <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" /></svg>
-          </button>
-          <button aria-label={t.maximise} onClick={() => Window.ToggleMaximise()}>
-            <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.5 1.5h9v9h-9z" /></svg>
-          </button>
-          <button aria-label={t.close} className="close" onClick={() => Window.Close()}>
-            <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11" /></svg>
-          </button>
-        </div>
-      </header>
+      </Titlebar>
 
       <div className="body" inert={covered}>
         {report && (

@@ -6,6 +6,7 @@ import Doc from "./Doc";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
+import { UPDATE_ICON } from "./icons";
 import { Edit, Remove } from "./Register";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
@@ -37,6 +38,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
   }, [app.dir, graph]);
   const [version, setVersion] = useState(0);
   const [reads, setReads] = useState(0); // README を読み直した回数
+  const [reading, setReading] = useState(app.readme); // README の欄に出している Markdown。別のウィンドウで開くもの
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<Part[]>([]); // 調べ直している欄
@@ -104,9 +106,8 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     seenEdits.current = todoEdits;
     if (app.git) update(Part.PartWork);
   });
-  const updateIcon = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M13.2 6.2A5.5 5.5 0 1 0 13.5 8.6M13.5 2.6V6.4H9.7" /></svg>;
   const updateButton = (part: Part, hint: string) => (
-    <button className={"update" + (updating.includes(part) ? " busy" : "")} onClick={() => update(part)} disabled={loading || updating.includes(part)} aria-label={hint} title={hint}>{updateIcon}</button>
+    <button className={"update" + (updating.includes(part) ? " busy" : "")} onClick={() => update(part)} disabled={loading || updating.includes(part)} aria-label={hint} title={hint}>{UPDATE_ICON}</button>
   );
   const fetching = updating.includes(Part.PartOrigin) && !!app.git?.remote;
 
@@ -252,8 +253,17 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
           )}
           {!g && app.group === Group.NoGit && <p className="none">{t.notInGit}</p>}
           {app.readme && (
-            <Fold title={app.readme} summary={null} action={<button className="update reread" onClick={() => setReads((n) => n + 1)} aria-label={t.updateReadme} title={t.updateReadme}>{updateIcon}</button>}>
-              <Doc app={app.name} path={app.readme} version={version + reads} onNotice={onNotice} />
+            <Fold
+              title={app.readme}
+              summary={null}
+              action={<>
+                <button className="update reread" onClick={() => setReads((n) => n + 1)} aria-label={t.updateReadme} title={t.updateReadme}>{UPDATE_ICON}</button>
+                <button className="update" onClick={() => api.OpenDoc(app.name, reading || app.readme).catch((e) => onNotice(message(e)))} aria-label={t.openWindow} title={t.openWindow}>
+                  <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.5 3H3V13H13V9.5M9 2.5H13.5V7M13.2 2.8L7.5 8.5" /></svg>
+                </button>
+              </>}
+            >
+              <Doc app={app.name} path={app.readme} version={version + reads} onNotice={onNotice} onPath={setReading} />
             </Fold>
           )}
         </div>

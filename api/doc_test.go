@@ -32,6 +32,17 @@ func TestDoc(t *testing.T) {
 		t.Error("登録していないものを読めた")
 	}
 
+	var shown []string
+	a.opt.OpenDoc = func(app, path string) { shown = append(shown, app+" "+path) }
+	if err := a.OpenDoc("Tools/foo", "README.md"); err != nil || len(shown) != 1 || shown[0] != "Tools/foo README.md" {
+		t.Errorf("%q, %v", shown, err)
+	}
+	for _, x := range []string{"none.md", "run.bat", "../out.png"} {
+		if err := a.OpenDoc("Tools/foo", x); err == nil || len(shown) != 1 {
+			t.Errorf("%s: 開けてしまった(%q)", x, shown)
+		}
+	}
+
 	for path, want := range map[string]string{"docs/a b.svg": "image/svg+xml", "README.md": "", "../out.png": "", "none.png": ""} {
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, httptest.NewRequest("GET", "/?"+url.Values{"app": {"Tools/foo"}, "path": {path}}.Encode(), nil))

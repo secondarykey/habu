@@ -124,6 +124,13 @@ export function OpenData(): $CancellablePromise<void> {
 }
 
 /**
+ * OpenDoc は app の中の Markdown を、別のウィンドウで開く。
+ */
+export function OpenDoc(app: string, path: string): $CancellablePromise<void> {
+    return $Call.ByID(3053295600, app, path);
+}
+
+/**
  * OpenFile は、Markdown からリンクしてある app の中のファイルを VS Code で、フォルダをエクスプローラーで開く。
  * 関連付けられたアプリでは開かない。リンクを押しただけで、プログラムが動くことがあるため。
  */
