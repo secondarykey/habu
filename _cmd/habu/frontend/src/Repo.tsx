@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
-import DocLink from "./DocLink";
+import DocLink, { OpenTodo } from "./DocLink";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
@@ -11,7 +11,7 @@ import { Edit } from "./Register";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
@@ -329,13 +329,12 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               path={todos.length > 1 || noTodo ? folderOf(app, f) || titleOf(app.name) : ""}
               opened
               summary={<>{!f.free && <span>{t.left(f.items?.length ?? 0)}</span>}{(f.free || listless(f)) && <span className="dirty">{t.free}</span>}</>}
-              action={updateButton(Part.PartTodos, t.updateTodos)}
+              action={<span className="buttons"><OpenTodo app={app} todo={f} onNotice={onNotice} />{updateButton(Part.PartTodos, t.updateTodos)}</span>}
             >
               {(f.free || listless(f)) && <p className="none">{t.freeHint}</p>}
               {!f.free && <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}
               {editable(f) && <AddTodo app={app} todo={f} on={on} />}
               <DoneList app={app} todo={f} on={on} />
-              <DocLink app={app.name} path={todoPath(app, f)} text={t.openTodo} onNotice={onNotice} />
             </Fold>
           ))}
         </div>
