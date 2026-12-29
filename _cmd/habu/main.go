@@ -129,7 +129,7 @@ func run() int {
 		}
 		app.Window.NewWithOptions(application.WebviewWindowOptions{
 			Name:             q,
-			Title:            path + " - " + name,
+			Title:            path, // 開いたら、DocWindow.tsx がプロジェクトの名前も付ける
 			Width:            960,
 			Height:           860,
 			MinWidth:         480,

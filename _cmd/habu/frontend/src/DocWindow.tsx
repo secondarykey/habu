@@ -6,7 +6,7 @@ import { UPDATE_ICON } from "./icons";
 import { apply } from "./Settings";
 import { t } from "./text";
 import Titlebar from "./Titlebar";
-import { message } from "./view";
+import { message, titleOf } from "./view";
 
 type Props = {
   app: string;
@@ -23,7 +23,7 @@ export default function DocWindow({ app, path, failure }: Props) {
   const [opens, setOpens] = useState(0); // はじめに出すものに戻した回数
   const [notice, setNotice] = useState(failure);
   const [, redraw] = useState(0);
-  const title = `${now} - ${app}`;
+  const title = `${now} - ${titleOf(app)}`;
 
   useEffect(() => {
     Window.SetTitle(title);
@@ -53,7 +53,7 @@ export default function DocWindow({ app, path, failure }: Props) {
   return (
     <div className="window">
       <Titlebar>
-        <span className="title-text" title={title}><strong>{now}</strong> {app}</span>
+        <span className="title-text" title={title}><strong>{now}</strong> {titleOf(app)}</span>
         <button className="update" onClick={() => setReads((n) => n + 1)} onDoubleClick={(e) => e.stopPropagation()} aria-label={t.updateReadme} title={t.updateReadme}>{UPDATE_ICON}</button>
       </Titlebar>
       <main className="reading">

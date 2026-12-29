@@ -4,7 +4,7 @@ import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/s
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, inside, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { doingTodos, message, todoCount } from "./view";
+import { doingTodos, folderOf, message, titleOf, todoCount } from "./view";
 
 const FIRST = 8; // 1つの TODO.md で、はじめに出す数
 
@@ -106,7 +106,7 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
 
 /** 作業中を先にした課題。プロジェクトの名前が当てはまれば全部、そうでなければ中身が当てはまるものだけ */
 function pick(app: AppStatus, todo: Todo, words: string[]) {
-  const name = `${app.name} ${todo.label}`.toLowerCase();
+  const name = `${titleOf(app.name)} ${todo.label}`.toLowerCase();
   return sorted((todo.items ?? []).filter((i) => words.every((w) => name.includes(w) || i.text.toLowerCase().includes(w) || inside(i).includes(w))));
 }
 
@@ -138,6 +138,6 @@ function TodoFile({ app, todo, items, all, words, on, onSelect, onOpen }: FilePr
 
 /** プロジェクトの中のフォルダにある TODO.md なら、その場所 */
 function Sub({ app, todo }: { app: AppStatus; todo: Todo }) {
-  const sub = todo.label.slice(app.name.length + 1);
-  return sub ? <span className="mono">{sub}/</span> : null;
+  const sub = folderOf(app, todo);
+  return sub ? <span className="mono">{sub}</span> : null;
 }

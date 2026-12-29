@@ -12,7 +12,7 @@ import Titlebar from "./Titlebar";
 import type { OnTodo } from "./TodoList";
 import Todos from "./Todos";
 import Work from "./Work";
-import { chooseFolder, message, stamp, todoCount } from "./view";
+import { chooseFolder, message, stamp, titleOf, todoCount } from "./view";
 
 const UNDO_TIME = 15000; // 「元に戻す」を出しておく時間
 const FETCHES = 8; // origin をまとめて取得するときに、同時に取得する数
@@ -198,7 +198,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
     const dirs = ps.map((p) => p.dir.toLowerCase());
     setFolder(null);
     setReport((r) => r && { ...r, found: (r.found ?? []).filter((f) => !dirs.includes(f.dir.toLowerCase())) });
-    setNotice(ps.length === 1 ? t.added(`${ps[0].category}/${ps[0].name}`) : t.addedN(ps.length));
+    setNotice(ps.length === 1 ? t.added(titleOf(`${ps[0].category}/${ps[0].name}`)) : t.addedN(ps.length));
     if (ps.length > 0) added.current = `${ps[0].category}/${ps[0].name}`;
     rescan();
   };
@@ -210,7 +210,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
   const onRemoved = (name: string, next: Report | null) => {
     if (next) setReport(next);
     select("");
-    setNotice(t.removed(name));
+    setNotice(t.removed(titleOf(name)));
     rescan();
   };
   const apps = (report?.apps ?? []).filter((a) => a !== null);

@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Folder, Project, Report } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
-import { chooseFolder, message, shortName } from "./view";
+import { chooseFolder, message, shortName, titleOf } from "./view";
 
 /** 登録を書き換えるあいだの、待ちとエラー */
 function useEdit() {
@@ -51,7 +51,7 @@ export function Register({ folder, groups, onAdded, onCancel }: RegisterProps) {
                 <span className="wrap">{x.dir === folder.dir ? t.thisFolder : x.dir.slice(folder.dir.length).replace(/^[\\/]/, "")}</span>
               </label>
               {x.registered ? (
-                <span className="sub">{t.addedAs(x.registered)}</span>
+                <span className="sub">{t.addedAs(titleOf(x.registered))}</span>
               ) : x.pick ? (
                 <input value={x.name} onChange={(e) => set(x.dir, { name: e.target.value })} aria-label={t.nthName(i + 1)} required />
               ) : (

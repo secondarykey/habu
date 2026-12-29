@@ -18,7 +18,7 @@ type Page = {
   to?: string | number; // 出したあとに移る所。見出しの名前(空なら先頭)か、前に見ていた位置。読み直しただけなら無い
 };
 
-/** Markdown を読む欄。中のほかの Markdown へのリンクは、同じ所に出す */
+/** Markdown を読む画面。中のほかの Markdown へのリンクは、同じ所に出す */
 export default function Doc({ app, path, version, onNotice, onPath }: Props) {
   const [page, setPage] = useState<Page | null>(null);
   const [back, setBack] = useState<{ path: string; top: number }[]>([]); // 前に見ていたもの

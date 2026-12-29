@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Group, type AppStatus } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
-import { AGENTS_WARN, behind, changes, kb, todoCount, unmerged, unpushed } from "./view";
+import { AGENTS_WARN, behind, changes, kb, titleOf, todoCount, unmerged, unpushed } from "./view";
 
 export type Conditions = { query: string; state: string; marks: Mark[] };
 export const NONE: Conditions = { query: "", state: "", marks: [] };
@@ -25,7 +25,7 @@ export const active = (c: Conditions) => c.query.trim() !== "" || c.state !== ""
 
 /** 条件のすべてに当てはまるか */
 export function matches(a: AppStatus, c: Conditions): boolean {
-  const all = [a.name, a.summary, a.release, a.memo, ...(a.tech ?? [])].join("\n").toLowerCase();
+  const all = [a.name, titleOf(a.name), a.summary, a.release, a.memo, ...(a.tech ?? [])].join("\n").toLowerCase();
   const words = c.query.toLowerCase().split(/\s+/).filter(Boolean);
   return words.every((w) => all.includes(w)) && (!c.state || a.state === c.state) && c.marks.every((m) => MARKS[m](a));
 }

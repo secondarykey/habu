@@ -1,6 +1,6 @@
 // status.Report を画面に出す形に直す。分け方(group)は Go 側で決まっていて、ここでは決めない。
 import { Dialogs } from "@wailsio/runtime";
-import type { AppStatus, MergedBranch, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
+import type { AppStatus, MergedBranch, Todo, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 
 export type Tone = "plain" | "dirty" | "branch" | "danger";
@@ -34,6 +34,15 @@ export const kb = (n: number) => `${(n / 1024).toFixed(1).replace(".0", "")}KB`;
 
 /** グループを除いた名前(Apps/shop → shop) */
 export const shortName = (a: AppStatus) => (a.name.startsWith(a.category + "/") ? a.name.slice(a.category.length + 1) : a.name);
+
+/** 画面に出す名前(Apps/shop → shop :Apps)。/ でつなぐと、フォルダの場所に見える */
+export const titleOf = (name: string) => {
+  const [group, short] = name.split("/"); // どちらにも / は使えない
+  return `${short} :${group}`;
+};
+
+/** アプリの中のフォルダにある TODO.md なら、その場所(server/)。すぐ下なら空 */
+export const folderOf = (a: AppStatus, todo: Todo) => (todo.label === a.name ? "" : todo.label.slice(a.name.length + 1) + "/");
 
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
-import Doc from "./Doc";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
@@ -11,7 +10,7 @@ import { Edit, Remove } from "./Register";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, kb, merged, message, stamp, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
@@ -37,8 +36,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     if (graph && drawn.current) remember(app.dir, drawn.current.offsetHeight);
   }, [app.dir, graph]);
   const [version, setVersion] = useState(0);
-  const [reads, setReads] = useState(0); // README を読み直した回数
-  const [reading, setReading] = useState(app.readme); // README の欄に出している Markdown。別のウィンドウで開くもの
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<Part[]>([]); // 調べ直している欄
@@ -159,6 +156,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
       <header className="repo-head">
         <div>
           <h1><Name app={app} /></h1>
+          {app.readme && <button className="link readme" onClick={() => api.OpenDoc(app.name, app.readme).catch((e) => onNotice(message(e)))} title={t.openWindow}>{app.readme}</button>}
           <div className="registration">
             <span className="mono sub">{app.dir}</span>
             <button className="button tiny" onClick={() => ask("edit")} aria-expanded={asking === "edit"} title={t.editHint}>{t.edit}</button>
@@ -252,20 +250,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             </Fold>
           )}
           {!g && app.group === Group.NoGit && <p className="none">{t.notInGit}</p>}
-          {app.readme && (
-            <Fold
-              title={app.readme}
-              summary={null}
-              action={<>
-                <button className="update reread" onClick={() => setReads((n) => n + 1)} aria-label={t.updateReadme} title={t.updateReadme}>{UPDATE_ICON}</button>
-                <button className="update" onClick={() => api.OpenDoc(app.name, reading || app.readme).catch((e) => onNotice(message(e)))} aria-label={t.openWindow} title={t.openWindow}>
-                  <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.5 3H3V13H13V9.5M9 2.5H13.5V7M13.2 2.8L7.5 8.5" /></svg>
-                </button>
-              </>}
-            >
-              <Doc app={app.name} path={app.readme} version={version + reads} onNotice={onNotice} onPath={setReading} />
-            </Fold>
-          )}
         </div>
         <div>
           {setup.length > 0 && (
@@ -319,7 +303,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             </Fold>
           )}
           {noTodo && (
-            <Fold title="TODO.md" path={todos.length ? app.name : ""} opened={!todos.length} summary={<span>{t.none}</span>} action={updateButton(Part.PartTodos, t.updateTodos)}>
+            <Fold title="TODO.md" path={todos.length ? titleOf(app.name) : ""} opened={!todos.length} summary={<span>{t.none}</span>} action={updateButton(Part.PartTodos, t.updateTodos)}>
               {app.group !== Group.Error && <AddTodo app={app} on={on} />}
             </Fold>
           )}
@@ -327,7 +311,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             <Fold
               key={f.file}
               title="TODO.md"
-              path={todos.length > 1 || noTodo ? f.label : ""}
+              path={todos.length > 1 || noTodo ? folderOf(app, f) || titleOf(app.name) : ""}
               opened
               summary={<>{!f.free && <span>{t.left(f.items?.length ?? 0)}</span>}{(f.free || listless(f)) && <span className="dirty">{t.free}</span>}</>}
               action={updateButton(Part.PartTodos, t.updateTodos)}

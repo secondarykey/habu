@@ -157,7 +157,7 @@ export default function Work({ apps, found, failures, onSelect, onRegister }: Pr
 
 /** グループは小さく添えて、名前のほうを目立たせる */
 export function Name({ app }: { app: AppStatus }) {
-  return <><small className="of">{app.category}/</small>{shortName(app)}</>;
+  return <>{shortName(app)}<small className="of"> :{app.category}</small></>;
 }
 
 /** 放置中のアプリに残っているもの。一番多い種類が分かればよいので、数だけ出す */
