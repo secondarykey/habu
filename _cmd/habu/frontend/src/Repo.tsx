@@ -142,9 +142,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     ["AGENTS.md", app.agents < 0 ? "" : kb(app.agents)],
   ].filter(([, v]) => v);
   const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
-  const brief = t.list([...new Set(versions(app).map((v) => v.value)), app.setup?.tag && t.tagIs(app.setup.tag)].filter((x) => !!x).map(String));
-  // 版もタグも技術も無ければ、調べて分かったものの1つ目
-  const other = setup.find(([k]) => k !== "AGENTS.md" || !agents);
   const loose = trees.reduce((n, w) => n + w.looseCommits, 0);
   const changes = trees.reduce((n, w) => n + w.changes, 0);
   const work = detail?.work ?? [];
@@ -162,12 +159,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             <button className="button tiny" onClick={() => ask("edit")} aria-expanded={asking === "edit"} title={t.editHint}>{t.edit}</button>
             <button className="button tiny delete" onClick={() => ask("remove")} aria-expanded={asking === "remove"} title={t.removeHint}>{t.remove}</button>
           </div>
-          {(g?.remotes ?? []).map((r) => (
-            <div key={r.name} className="mono sub wrap">
-              {r.name}: {r.url}
-              {(r.push ?? []).map((u) => <div key={u}>{r.name}(push): {u}</div>)}
-            </div>
-          ))}
           {app.summary && <p>{app.summary}</p>}
           {(app.state || app.release || app.lastActivity) && (
             <p className="notes">
@@ -176,7 +167,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               {app.lastActivity && <span>{t.lastActivity(when(app.lastActivity))}</span>}
             </p>
           )}
-          {app.memo && <p className="memo">{app.memo}</p>}
         </div>
         <div className="buttons">
           <button className="button" onClick={() => onOpen(app.name, "claude")}>{t.openClaude}</button>
@@ -185,6 +175,13 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
           {terminal && <button className="button" onClick={() => onOpen(app.name, "terminal")}>{terminal}</button>}
           {g?.github && <button className="button" onClick={() => onOpen(app.name, "github")}>GitHub</button>}
         </div>
+        {setup.length > 0 && (
+          <div className="basics">
+            <dl>{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
+            {updateButton(Part.PartSetup, t.updateSetup)}
+          </div>
+        )}
+        {app.memo && <p className="memo">{app.memo}</p>}
       </header>
       {asking === "edit" && <Edit app={app} groups={groups} onDone={edited} onCancel={() => setAsking("")} />}
       {asking === "remove" && <Remove app={app} onDone={onRemoved} onCancel={() => setAsking("")} />}
@@ -203,6 +200,12 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               {updateButton(Part.PartOrigin, g.remote ? t.updateOrigin : t.updateGraph)}
             </div>
           </div>
+          {(g.remotes ?? []).map((r) => (
+            <div key={r.name} className="mono sub wrap">
+              {r.name}: {r.url}
+              {(r.push ?? []).map((u) => <div key={u}>{r.name}(push): {u}</div>)}
+            </div>
+          ))}
           {!detail && !error && g.lastCommit && (
             <div className="loading" role="status" style={{ height: guessHeight(app) }}>
               <i className="spinner" />
@@ -221,11 +224,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               <span className="text" title={g.lastCommit.subject}>{g.lastCommit.subject}</span>
             </div>
           )}
-        </section>
-      )}
-
-      <div className="columns">
-        <div>
           {picked && commit && (
             <section className="commit">
               <div className="heading">
@@ -239,6 +237,51 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               <Files key={picked} app={app.name} source={picked} files={commit.files ?? []} version={0} />
             </section>
           )}
+          {(branches.length > 0 || done.length > 0 || trees.length > 0) && (
+            <div className="branches">
+              <Fold
+                title={t.branchesTitle}
+                summary={<>
+                  <span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
+                  {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
+                  {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
+                </>}
+                action={updateButton(Part.PartBranches, t.updateBranches)}
+              >
+                <ul className="list">
+                  {branches.map((b) => (
+                    <li key={b.name}>
+                      <span className="mono wrap">{b.name}</span>
+                      <span className="end branch">{t.notMerged(b.commits)}</span>
+                    </li>
+                  ))}
+                  {done.map((m) => (
+                    <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
+                      <span className="mono wrap">{m.name}</span>
+                      <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : m.worktree && !m.worktreeMissing ? t.inUse : t.check}</span>
+                      <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
+                    </li>
+                  ))}
+                  {trees.map((w) => (
+                    <li key={w.path} title={w.path}>
+                      <span className="mono wrap">{baseName(w.path)}</span>
+                      <span className="end">
+                        {w.missing && <span className="sub">{t.missing}</span>}
+                        {w.looseCommits > 0 && <span className="danger">{t.loose(w.looseCommits)}</span>}
+                        {w.changes > 0 && <span className="dirty">{t.uncommittedN(w.changes)}</span>}
+                        {!w.missing && !w.looseCommits && !w.changes && <span className="sub">{t.cleanTree}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
+            </div>
+          )}
+        </section>
+      )}
+
+      <div className="columns">
+        <div>
           {g && (detail || !error) && (
             <Fold title={t.uncommitted} tone={(detail ? work : g.changes ?? []).length ? "dirty" : ""} summary={<span>{!detail ? t.scanning : work.length ? total(work) : t.none}</span>} action={updateButton(Part.PartWork, t.updateWork)}>
               {work.length > 0 && <Files app={app.name} source="work" files={work} version={version} />}
@@ -252,56 +295,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
           {!g && app.group === Group.NoGit && <p className="none">{t.notInGit}</p>}
         </div>
         <div>
-          {setup.length > 0 && (
-            <Fold
-              title={t.setupTitle}
-              summary={<>
-                <span>{brief || (app.tech ?? []).join(" ") || other?.join(" ")}</span>
-                {agents && <span className={agents}>AGENTS.md {kb(app.agents)}</span>}
-              </>}
-              action={updateButton(Part.PartSetup, t.updateSetup)}
-            >
-              <dl className="setup">{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
-            </Fold>
-          )}
-          {(branches.length > 0 || done.length > 0 || trees.length > 0) && (
-            <Fold
-              title={t.branchesTitle}
-              summary={<>
-                <span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
-                {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
-                {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
-              </>}
-              action={updateButton(Part.PartBranches, t.updateBranches)}
-            >
-              <ul className="list">
-                {branches.map((b) => (
-                  <li key={b.name}>
-                    <span className="mono wrap">{b.name}</span>
-                    <span className="end branch">{t.notMerged(b.commits)}</span>
-                  </li>
-                ))}
-                {done.map((m) => (
-                  <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
-                    <span className="mono wrap">{m.name}</span>
-                    <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : m.worktree && !m.worktreeMissing ? t.inUse : t.check}</span>
-                    <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
-                  </li>
-                ))}
-                {trees.map((w) => (
-                  <li key={w.path} title={w.path}>
-                    <span className="mono wrap">{baseName(w.path)}</span>
-                    <span className="end">
-                      {w.missing && <span className="sub">{t.missing}</span>}
-                      {w.looseCommits > 0 && <span className="danger">{t.loose(w.looseCommits)}</span>}
-                      {w.changes > 0 && <span className="dirty">{t.uncommittedN(w.changes)}</span>}
-                      {!w.missing && !w.looseCommits && !w.changes && <span className="sub">{t.cleanTree}</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Fold>
-          )}
           {noTodo && (
             <Fold title="TODO.md" path={todos.length ? titleOf(app.name) : ""} opened={!todos.length} summary={<span>{t.none}</span>} action={updateButton(Part.PartTodos, t.updateTodos)}>
               {app.group !== Group.Error && <AddTodo app={app} on={on} />}

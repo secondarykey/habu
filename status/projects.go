@@ -28,8 +28,14 @@ type Project struct {
 // ID はプロジェクトを指す名前(Apps/shop)。グループが違えば、同じ名前のものがあってもよい。
 func (p Project) ID() string { return p.Cat + "/" + p.Name }
 
-// title は画面に出す名前(shop :Apps)。
-func (p Project) title() string { return p.Name + " :" + p.Cat }
+// Title は、ID か AppStatus.Name を、画面に出す形(shop :Apps)にする。
+func Title(id string) string {
+	cat, name, ok := strings.Cut(id, "/") // どちらにも / は使えない
+	if !ok {
+		return id
+	}
+	return name + " :" + cat
+}
 
 // projectsVersion は projects.json の形の版。形を変えたら上げる。
 const projectsVersion = 1
@@ -99,9 +105,9 @@ func clash(p Project, ps []Project) error {
 	for _, q := range ps {
 		switch {
 		case dirKey(p.Dir) == dirKey(q.Dir):
-			return fmt.Errorf(lang.T("もう「%s」として登録してあります: %s", "Already added as “%s”: %s"), q.title(), p.Dir)
+			return fmt.Errorf(lang.T("もう「%s」として登録してあります: %s", "Already added as “%s”: %s"), Title(q.ID()), p.Dir)
 		case strings.EqualFold(p.ID(), q.ID()):
-			return fmt.Errorf(lang.T("「%s」はもうあります: %s", "“%s” already exists: %s"), q.title(), q.Dir)
+			return fmt.Errorf(lang.T("「%s」はもうあります: %s", "“%s” already exists: %s"), Title(q.ID()), q.Dir)
 		}
 	}
 	return nil

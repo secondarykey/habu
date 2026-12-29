@@ -292,7 +292,7 @@ func checkTodo(s *status.AppStatus, file string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf(lang.T("%s の TODO.md ではありません: %s", "Not a TODO.md of %s: %s"), s.Name, file)
+	return fmt.Errorf(lang.T("%s の TODO.md ではありません: %s", "Not a TODO.md of %s: %s"), status.Title(s.Name), file)
 }
 
 // TodoEdited は TODO.md を書き換えた結果。
@@ -421,7 +421,7 @@ func (a *App) find(app string) (*status.AppStatus, error) {
 			}
 		}
 	}
-	return nil, fmt.Errorf(lang.T("アプリが見つかりません: %s", "Project not found: %s"), app)
+	return nil, fmt.Errorf(lang.T("アプリが見つかりません: %s", "Project not found: %s"), status.Title(app))
 }
 
 // Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。
@@ -535,7 +535,7 @@ func target(s *status.AppStatus, where string) (string, error) {
 		return s.Dir, nil
 	case OpenGitHub:
 		if s.Git == nil || s.Git.GitHub == "" {
-			return "", fmt.Errorf(lang.T("%s は GitHub にありません", "%s is not on GitHub"), s.Name)
+			return "", fmt.Errorf(lang.T("%s は GitHub にありません", "%s is not on GitHub"), status.Title(s.Name))
 		}
 		return "https://github.com/" + s.Git.GitHub, nil
 	}
