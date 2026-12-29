@@ -169,6 +169,7 @@ const ja = {
   releaseAt: (x: string) => `公開先: ${x}`,
   lastActivity: (x: string) => `最後に動いた日: ${x}`,
   openClaude: "Claude Code で開く",
+  about: "概要",
   originTitle: "origin との差",
   fetchedAt: (x: string) => `origin は ${x} に取得`,
   neverFetched: "origin を取得した記録が無い",
@@ -222,6 +223,7 @@ const ja = {
   usedByGone: (tree: string) => `フォルダの無い worktree ${tree} の記録が残っている(git worktree prune で片付く)`,
   refused: (x: string) => (x ? `${x} に無いので ` : "") + "git branch -d では消せない",
   missing: "フォルダが無い",
+  treeChanges: (n: number) => `worktree に未コミット ${n}`,
   loose: (n: number) => `どのブランチにも無い ${n} コミット`,
   cleanTree: "worktree・変更なし",
 
@@ -410,6 +412,7 @@ const en: typeof ja = {
   releaseAt: (x) => `Published at: ${x}`,
   lastActivity: (x) => `Last activity: ${x}`,
   openClaude: "Open in Claude Code",
+  about: "Overview",
   originTitle: "Compared with origin",
   fetchedAt: (x) => `origin fetched: ${x}`,
   neverFetched: "origin has never been fetched",
@@ -463,6 +466,7 @@ const en: typeof ja = {
   usedByGone: (tree) => `still recorded for missing worktree ${tree} (git worktree prune clears it)`,
   refused: (x) => "git branch -d refuses" + (x && ` because it's not in ${x}`),
   missing: "Folder missing",
+  treeChanges: (n) => `${n} uncommitted in worktrees`,
   loose: (n) => `${count(n, "commit")} not on any branch`,
   cleanTree: "Worktree, no changes",
 

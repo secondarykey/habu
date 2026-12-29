@@ -18,7 +18,7 @@ import (
 	"github.com/secondarykey/habu/log"
 )
 
-// Detail は1つのアプリの詳しい中身。UpdatePart で調べなかった欄は null。
+// Detail は1つのアプリの詳しい中身。調べなかった欄は null。
 type Detail struct {
 	App    *AppStatus `json:"app"` // 調べ直した状態
 	Graph  *Graph     `json:"graph"`
@@ -97,16 +97,16 @@ func Rescan(s *AppStatus, dirs []string) *AppStatus {
 }
 
 // NewDetail は s のアプリを詳しく調べる。dirs は Rescan と同じ。
+// 時間のかかるグラフは調べない(Detail.Graph は nil)。要るときに UpdatePart の PartGraph で調べる。
 func NewDetail(s *AppStatus, dirs []string) (*Detail, error) {
 	app := Rescan(s, dirs)
-	d := &Detail{App: app, Graph: &Graph{Lanes: []Lane{}}, Work: []File{}, Push: []File{}}
+	d := &Detail{App: app, Work: []File{}, Push: []File{}}
 	g := app.Git
 	if g == nil {
 		return d, nil
 	}
 	// git を何度も起動するので、互いに関わらないものは同時に調べる
 	return d, together(
-		func() error { return d.scanGraph(s.Dir, g) },
 		func() (err error) {
 			d.Work, err = workFiles(s.Dir, g)
 			return

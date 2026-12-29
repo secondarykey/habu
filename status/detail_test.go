@@ -81,6 +81,9 @@ func detail(t *testing.T, dir string) *Detail {
 	if d.App.Error != "" {
 		t.Fatal(d.App.Error)
 	}
+	if err := d.scanGraph(dir, d.App.Git); err != nil {
+		t.Fatal(err)
+	}
 	return d
 }
 

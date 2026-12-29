@@ -14,6 +14,7 @@ type Part string
 
 const (
 	PartOrigin   Part = "origin"   // origin との差。グラフに出すので、ほかのブランチと worktree も調べ直す
+	PartGraph    Part = "graph"    // グラフの絵だけ。ほかの欄は前に調べたまま
 	PartWork     Part = "work"     // 未コミット
 	PartBranches Part = "branches" // ほかのブランチと worktree
 	PartSetup    Part = "setup"    // 版とビルド
@@ -47,13 +48,15 @@ func UpdatePart(s *AppStatus, part Part, dirs []string) (*Detail, error) {
 		a.scanAgents()
 		a.scanSetup()
 		out.Tech, out.Setup, out.Agents = a.Tech, a.Setup, a.Agents
-	case PartWork, PartBranches, PartOrigin:
+	case PartGraph, PartWork, PartBranches, PartOrigin:
 		if s.Git == nil {
 			break
 		}
 		g := *s.Git
 		var err error
 		switch part {
+		case PartGraph:
+			err = d.scanGraph(s.Dir, &g)
 		case PartWork:
 			if g.Changes, err = changesOf(s.Dir, touch); err == nil {
 				d.Work, err = workFiles(s.Dir, &g)

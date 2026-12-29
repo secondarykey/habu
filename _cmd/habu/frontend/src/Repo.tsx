@@ -31,7 +31,10 @@ type Props = {
 export default function Repo({ app, generated, terminal, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [comparing, setComparing] = useState(false); // 「origin との差」を開いている。グラフは、開いているときだけ調べる
   const graph = detail?.graph;
+  const shownGraph = useRef(graph); // 開いて見ているグラフ
+  shownGraph.current = comparing ? graph : null;
   const drawn = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (graph && drawn.current) remember(app.dir, drawn.current.offsetHeight);
@@ -53,7 +56,9 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     try {
       const d = await api.Detail(app.name);
       if (!d || mine !== turn.current) return;
-      setDetail(d);
+      const last = shownGraph.current;
+      setDetail({ ...d, graph: d.graph ?? last ?? null });
+      if (!d.graph && last) update(Part.PartGraph); // 調べ直すあいだも、前のものを出しておく
       setVersion((v) => v + 1);
       setError("");
       if (d.app) onApp(d.app);
@@ -98,6 +103,9 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
       setUpdating((p) => p.filter((x) => x !== part));
     }
   };
+  useEffect(() => {
+    if (comparing && detail && !graph && app.git) update(Part.PartGraph);
+  }, [comparing, detail, graph]);
   const seenEdits = useRef(todoEdits);
   useEffect(() => {
     if (seenEdits.current === todoEdits) return;
@@ -142,6 +150,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     ["AGENTS.md", app.agents < 0 ? "" : kb(app.agents)],
   ].filter(([, v]) => v);
   const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
+  const brief = t.list([versions(app)[0]?.value, app.summary].filter((x) => !!x).map(String));
   const loose = trees.reduce((n, w) => n + w.looseCommits, 0);
   const changes = trees.reduce((n, w) => n + w.changes, 0);
   const work = detail?.work ?? [];
@@ -157,15 +166,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             <button className="edit-button" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label={t.editHint} title={t.editHint}>{EDIT_ICON}</button>
           </div>
           {app.readme && <DocLink app={app.name} path={app.readme} onNotice={onNotice} />}
-          <div className="mono sub wrap">{app.dir}</div>
-          {app.summary && <p>{app.summary}</p>}
-          {(app.state || app.release || app.lastActivity) && (
-            <p className="notes">
-              {app.state && <span>{app.state}</span>}
-              {app.release && <span>{t.releaseAt(app.release)}</span>}
-              {app.lastActivity && <span>{t.lastActivity(when(app.lastActivity))}</span>}
-            </p>
-          )}
         </div>
         <div className="buttons">
           <button className="button" onClick={() => onOpen(app.name, "claude")}>{t.openClaude}</button>
@@ -174,13 +174,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
           {terminal && <button className="button" onClick={() => onOpen(app.name, "terminal")}>{terminal}</button>}
           {g?.github && <button className="button" onClick={() => onOpen(app.name, "github")}>GitHub</button>}
         </div>
-        {setup.length > 0 && (
-          <div className="basics">
-            <dl>{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>
-            {updateButton(Part.PartSetup, t.updateSetup)}
-          </div>
-        )}
-        {app.memo && <p className="memo">{app.memo}</p>}
       </header>
       {editing && <Edit app={app} groups={groups} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
 
@@ -188,95 +181,126 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
         <div className="error" role="alert"><strong>{t.scanFailed}</strong><span>{error || app.error}</span><button className="link" onClick={load} disabled={loading}>{t.retry}</button></div>
       )}
 
-      {g && (
-        <section className="panel">
-          <div className="heading">
-            <h2>{t.originTitle}</h2>
-            <span className="strong">{originText(app)}</span>
-            <div className="fetch end">
-              {g.remote && <span className={oldFetch && !fetching ? "dirty" : ""}>{fetching ? t.fetching : g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>}
-              {updateButton(Part.PartOrigin, g.remote ? t.updateOrigin : t.updateGraph)}
-            </div>
+      <div className="panel folds">
+        <Fold
+          title={t.about}
+          path=""
+          summary={<>
+            {brief && <span className="text" title={app.summary}>{brief}</span>}
+            {agents && <span className={agents}>AGENTS.md {kb(app.agents)}</span>}
+          </>}
+          action={setup.length > 0 && updateButton(Part.PartSetup, t.updateSetup)}
+        >
+          <div className="about">
+            <div className="mono sub wrap">{app.dir}</div>
+            {app.summary && <p>{app.summary}</p>}
+            {(app.state || app.release || app.lastActivity) && (
+              <p className="notes">
+                {app.state && <span>{app.state}</span>}
+                {app.release && <span>{t.releaseAt(app.release)}</span>}
+                {app.lastActivity && <span>{t.lastActivity(when(app.lastActivity))}</span>}
+              </p>
+            )}
+            {setup.length > 0 && <dl>{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>}
+            {app.memo && <p className="memo">{app.memo}</p>}
           </div>
-          {(g.remotes ?? []).map((r) => (
-            <div key={r.name} className="mono sub wrap">
-              {r.name}: {r.url}
-              {(r.push ?? []).map((u) => <div key={u}>{r.name}(push): {u}</div>)}
-            </div>
-          ))}
-          {!detail && !error && g.lastCommit && (
-            <div className="loading" role="status" style={{ height: guessHeight(app) }}>
-              <i className="spinner" />
-              {t.scanning}
-            </div>
-          )}
-          {graph && (graph.lanes ?? []).length > 0 && (
-            <div className="drawn" ref={drawn}>
-              <Graph data={graph} merged={done} picked={picked} remote={!!g.remote} onPick={pick} />
-            </div>
-          )}
-          {g.lastCommit && (
-            <div className="last-commit">
-              <span className="mono">{g.lastCommit.hash}</span>
-              <span>{when(g.lastCommit.time)}</span>
-              <span className="text" title={g.lastCommit.subject}>{g.lastCommit.subject}</span>
-            </div>
-          )}
-          {picked && commit && (
-            <section className="commit">
-              <div className="heading">
-                <h2>{t.picked}</h2>
-                <span>{total(commit.files ?? [])}</span>
-                <button className="button tiny end" onClick={() => pick(picked)}>{t.close}</button>
+        </Fold>
+        {g && (
+          <Fold
+            title={t.originTitle}
+            onOpen={setComparing}
+            summary={<>
+              <span className="strong">{originText(app)}</span>
+              {!comparing && loose > 0 && <span className="danger">{t.loose(loose)}</span>}
+              {!comparing && changes > 0 && <span className="dirty">{t.treeChanges(changes)}</span>}
+            </>}
+            action={
+              <div className="fetch">
+                {g.remote && <span className={oldFetch && !fetching ? "dirty" : ""}>{fetching ? t.fetching : g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>}
+                {updateButton(Part.PartOrigin, g.remote ? t.updateOrigin : t.updateGraph)}
               </div>
-              <p>{commit.commit.subject}</p>
-              <div className="sub"><span className="mono">{commit.commit.hash}</span>　{stamp(commit.commit.time)}　{commit.author}</div>
-              {commit.body && <pre>{commit.body}</pre>}
-              <Files key={picked} app={app.name} source={picked} files={commit.files ?? []} version={0} />
-            </section>
-          )}
-          {(branches.length > 0 || done.length > 0 || trees.length > 0) && (
-            <div className="branches">
-              <Fold
-                title={t.branchesTitle}
-                summary={<>
-                  <span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
-                  {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
-                  {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
-                </>}
-                action={updateButton(Part.PartBranches, t.updateBranches)}
-              >
-                <ul className="list">
-                  {branches.map((b) => (
-                    <li key={b.name}>
-                      <span className="mono wrap">{b.name}</span>
-                      <span className="end branch">{t.notMerged(b.commits)}</span>
-                    </li>
-                  ))}
-                  {done.map((m) => (
-                    <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
-                      <span className="mono wrap">{m.name}</span>
-                      <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : m.worktree && !m.worktreeMissing ? t.inUse : t.check}</span>
-                      <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
-                    </li>
-                  ))}
-                  {trees.map((w) => (
-                    <li key={w.path} title={w.path}>
-                      <span className="mono wrap">{baseName(w.path)}</span>
-                      <span className="end">
-                        {w.missing && <span className="sub">{t.missing}</span>}
-                        {w.looseCommits > 0 && <span className="danger">{t.loose(w.looseCommits)}</span>}
-                        {w.changes > 0 && <span className="dirty">{t.uncommittedN(w.changes)}</span>}
-                        {!w.missing && !w.looseCommits && !w.changes && <span className="sub">{t.cleanTree}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </Fold>
-            </div>
-          )}
-        </section>
-      )}
+            }
+          >
+            {(g.remotes ?? []).map((r) => (
+              <div key={r.name} className="mono sub wrap">
+                {r.name}: {r.url}
+                {(r.push ?? []).map((u) => <div key={u}>{r.name}(push): {u}</div>)}
+              </div>
+            ))}
+            {!graph && (loading || updating.includes(Part.PartGraph)) && g.lastCommit && (
+              <div className="loading" role="status" style={{ height: guessHeight(app) }}>
+                <i className="spinner" />
+                {t.scanning}
+              </div>
+            )}
+            {graph && (graph.lanes ?? []).length > 0 && (
+              <div className="drawn" ref={drawn}>
+                <Graph data={graph} merged={done} picked={picked} remote={!!g.remote} onPick={pick} />
+              </div>
+            )}
+            {g.lastCommit && (
+              <div className="last-commit">
+                <span className="mono">{g.lastCommit.hash}</span>
+                <span>{when(g.lastCommit.time)}</span>
+                <span className="text" title={g.lastCommit.subject}>{g.lastCommit.subject}</span>
+              </div>
+            )}
+            {picked && commit && (
+              <section className="commit">
+                <div className="heading">
+                  <h2>{t.picked}</h2>
+                  <span>{total(commit.files ?? [])}</span>
+                  <button className="button tiny end" onClick={() => pick(picked)}>{t.close}</button>
+                </div>
+                <p>{commit.commit.subject}</p>
+                <div className="sub"><span className="mono">{commit.commit.hash}</span>　{stamp(commit.commit.time)}　{commit.author}</div>
+                {commit.body && <pre>{commit.body}</pre>}
+                <Files key={picked} app={app.name} source={picked} files={commit.files ?? []} version={0} />
+              </section>
+            )}
+            {(branches.length > 0 || done.length > 0 || trees.length > 0) && (
+              <div className="branches">
+                <Fold
+                  title={t.branchesTitle}
+                  summary={<>
+                    <span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
+                    {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
+                    {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
+                  </>}
+                  action={updateButton(Part.PartBranches, t.updateBranches)}
+                >
+                  <ul className="list">
+                    {branches.map((b) => (
+                      <li key={b.name}>
+                        <span className="mono wrap">{b.name}</span>
+                        <span className="end branch">{t.notMerged(b.commits)}</span>
+                      </li>
+                    ))}
+                    {done.map((m) => (
+                      <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
+                        <span className="mono wrap">{m.name}</span>
+                        <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : m.worktree && !m.worktreeMissing ? t.inUse : t.check}</span>
+                        <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
+                      </li>
+                    ))}
+                    {trees.map((w) => (
+                      <li key={w.path} title={w.path}>
+                        <span className="mono wrap">{baseName(w.path)}</span>
+                        <span className="end">
+                          {w.missing && <span className="sub">{t.missing}</span>}
+                          {w.looseCommits > 0 && <span className="danger">{t.loose(w.looseCommits)}</span>}
+                          {w.changes > 0 && <span className="dirty">{t.uncommittedN(w.changes)}</span>}
+                          {!w.missing && !w.looseCommits && !w.changes && <span className="sub">{t.cleanTree}</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Fold>
+              </div>
+            )}
+          </Fold>
+        )}
+      </div>
 
       <div className="columns">
         <div>

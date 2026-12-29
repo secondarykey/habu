@@ -224,8 +224,9 @@ func TestUpdatePart(t *testing.T) {
 	if _, err := a.Refresh(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Detail("Tools/foo"); err != nil {
-		t.Fatal(err)
+	// グラフは、頼んだときだけ調べる
+	if d, err := a.Detail("Tools/foo"); err != nil || d.Graph != nil || d.Work == nil || d.Push == nil {
+		t.Fatalf("%+v, %v", d, err)
 	}
 	git("branch", "other")
 	git("commit", "--allow-empty", "-qm", "2")
@@ -259,11 +260,12 @@ func TestUpdatePart(t *testing.T) {
 		if a.State().Report.Apps[0] != s {
 			t.Fatalf("%s: 一覧のほうが前のまま", part)
 		}
-		if (d.Work != nil) != (part == status.PartWork) || (d.Graph != nil) != (part == status.PartOrigin) || (d.Push != nil) != (part == status.PartOrigin) {
+		if (d.Work != nil) != (part == status.PartWork) || (d.Graph != nil) != (part == status.PartOrigin || part == status.PartGraph) || (d.Push != nil) != (part == status.PartOrigin) {
 			t.Fatalf("%s: 調べた欄 %+v", part, d)
 		}
 		return d
 	}
+	check(status.PartGraph)
 	want.version, want.tag = "0.1.1", "v0.1.1"
 	check(status.PartSetup)
 	want.todos = 2
@@ -286,7 +288,7 @@ func TestUpdatePart(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(foo, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := a.Update("Tools/foo", status.PartWork); err != nil || d.App.Git != nil || d.App.Group != status.NoGit || d.Graph == nil {
+	if d, err := a.Update("Tools/foo", status.PartWork); err != nil || d.App.Git != nil || d.App.Group != status.NoGit || d.Work == nil {
 		t.Fatalf("%+v, %v", d, err)
 	}
 }

@@ -207,21 +207,22 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .title-row { display: flex; align-items: flex-start; gap: 8px; }
 .edit-button { flex: none; display: grid; place-items: center; width: 26px; height: 24px; margin-top: 3px; border-radius: 5px; opacity: .7; }
 .edit-button:is(:hover, [aria-expanded="true"]) { background: var(--hover); opacity: 1; }
-.repo-head p { margin-top: 6px; font-size: 13px; }
+.about { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 /* 版・ビルドなど。値の長さはまちまちなので、列をそろえずに続けて並べる */
-.basics { flex: 0 0 100%; display: flex; align-items: flex-start; gap: 12px; border-block: 1px solid var(--line); padding: 7px 0; }
-.basics dl { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0; font-size: 13px; }
-.basics dl > div { display: flex; gap: 8px; min-width: 0; }
-.basics .update { align-self: flex-start; }
+.about dl { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0; }
+.about dl > div { display: flex; gap: 8px; min-width: 0; }
 .notes { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--sub); }
-.repo-head .memo { flex: 0 0 100%; margin: 0; }
 .memo { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--line); padding-left: 10px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .panel { background: var(--panel); border-radius: 8px; padding: 14px 18px; }
 .panel .heading { margin-bottom: 6px; }
 .panel .heading.closed { margin-bottom: 0; }
+/* はじめは閉じておくもの。1行ずつに収めて、下の未コミットと課題がすぐ見えるようにする */
+.folds { padding-block: 4px; }
+.folds > section { padding: 7px 0; }
+.folds > section + section { border-top: 1px solid var(--line); }
 .button.tiny { padding: 1px 8px; font-size: 12px; border-radius: 5px; background: transparent; }
-.fetch { display: flex; gap: 10px; align-items: center; }
+.fetch { display: flex; align-self: center; gap: 10px; align-items: center; }
 /* 欄ごとの更新ボタン。どの欄でも右の端に置く */
 .update { display: grid; place-items: center; align-self: center; width: 26px; height: 24px; margin-left: auto; border: 1px solid var(--edge); border-radius: 5px; }
 .update:hover:enabled { background: var(--hover); }
@@ -301,9 +302,10 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .folding .name.dirty { color: var(--dirty); }
 .folding .name.push { color: var(--push); }
 .folding span:not(.name) { font-weight: 400; }
-.folding.line, .folding.line button { flex-wrap: nowrap; }
+.folding.line, .folding.line button { flex-wrap: nowrap; overflow: visible; } /* 左の外に出す印が .line で隠れないように */
 .folding.line button { min-width: 0; }
 .folding.line span { flex: none; white-space: nowrap; }
+.folding.line .text { flex: 0 1 auto; }
 .heading .folding .path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; font-family: var(--mono); font-size: 12px; }
 .folding svg { position: absolute; left: 2px; top: 8px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
 .folding svg.open { transform: rotate(90deg); }

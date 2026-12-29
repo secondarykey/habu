@@ -412,7 +412,7 @@ func (a *App) find(app string) (*status.AppStatus, error) {
 	return nil, fmt.Errorf(lang.T("アプリが見つかりません: %s", "Project not found: %s"), status.Title(app))
 }
 
-// Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。
+// Detail は1つのアプリの詳しい中身(変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。グラフは Update の PartGraph で調べる。
 func (a *App) Detail(app string) (*status.Detail, error) {
 	return a.detail(app, status.NewDetail)
 }

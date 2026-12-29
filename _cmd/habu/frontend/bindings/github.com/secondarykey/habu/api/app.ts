@@ -54,7 +54,7 @@ export function CreateTodo(app: string, text: status$0.TodoText): $CancellablePr
 }
 
 /**
- * Detail は1つのアプリの詳しい中身(グラフと変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。
+ * Detail は1つのアプリの詳しい中身(変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。グラフは Update の PartGraph で調べる。
  */
 export function Detail(app: string): $CancellablePromise<status$0.Detail | null> {
     return $Call.ByID(390470271, app);

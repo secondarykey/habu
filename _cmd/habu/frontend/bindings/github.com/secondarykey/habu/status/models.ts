@@ -109,7 +109,7 @@ export interface CommitDetail {
 }
 
 /**
- * Detail は1つのアプリの詳しい中身。UpdatePart で調べなかった欄は null。
+ * Detail は1つのアプリの詳しい中身。調べなかった欄は null。
  */
 export interface Detail {
     /**
@@ -484,6 +484,11 @@ export enum Part {
      * origin との差。グラフに出すので、ほかのブランチと worktree も調べ直す
      */
     PartOrigin = "origin",
+
+    /**
+     * グラフの絵だけ。ほかの欄は前に調べたまま
+     */
+    PartGraph = "graph",
 
     /**
      * 未コミット
