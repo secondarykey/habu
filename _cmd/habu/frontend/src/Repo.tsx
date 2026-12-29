@@ -2,16 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
-import DocLink, { OpenTodo } from "./DocLink";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
 import { EDIT_ICON, UPDATE_ICON } from "./icons";
 import { Edit } from "./Register";
+import OpenDoc from "./OpenDoc";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
@@ -160,12 +160,9 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
   return (
     <div className="page">
       <header className="repo-head">
-        <div>
-          <div className="title-row">
-            <h1><Name app={app} /></h1>
-            <button className="edit-button" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label={t.editHint} title={t.editHint}>{EDIT_ICON}</button>
-          </div>
-          {app.readme && <DocLink app={app.name} path={app.readme} onNotice={onNotice} />}
+        <div className="title-row">
+          <h1><Name app={app} /></h1>
+          {app.readme && <span className="readme">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
         </div>
         <div className="buttons">
           <button className="button" onClick={() => onOpen(app.name, "claude")}>{t.openClaude}</button>
@@ -175,7 +172,6 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
           {g?.github && <button className="button" onClick={() => onOpen(app.name, "github")}>GitHub</button>}
         </div>
       </header>
-      {editing && <Edit app={app} groups={groups} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
 
       {(error || app.group === Group.Error) && (
         <div className="error" role="alert"><strong>{t.scanFailed}</strong><span>{error || app.error}</span><button className="link" onClick={load} disabled={loading}>{t.retry}</button></div>
@@ -189,7 +185,12 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             {brief && <span className="text" title={app.summary}>{brief}</span>}
             {agents && <span className={agents}>AGENTS.md {kb(app.agents)}</span>}
           </>}
-          action={setup.length > 0 && updateButton(Part.PartSetup, t.updateSetup)}
+          action={
+            <span className="buttons">
+              <button className="update" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label={t.editHint} title={t.editHint}>{EDIT_ICON}</button>
+              {setup.length > 0 && updateButton(Part.PartSetup, t.updateSetup)}
+            </span>
+          }
         >
           <div className="about">
             <div className="mono sub wrap">{app.dir}</div>
@@ -205,6 +206,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             {app.memo && <p className="memo">{app.memo}</p>}
           </div>
         </Fold>
+        {editing && <Edit app={app} groups={groups} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
         {g && (
           <Fold
             title={t.originTitle}
@@ -329,7 +331,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               path={todos.length > 1 || noTodo ? folderOf(app, f) || titleOf(app.name) : ""}
               opened
               summary={<>{!f.free && <span>{t.left(f.items?.length ?? 0)}</span>}{(f.free || listless(f)) && <span className="dirty">{t.free}</span>}</>}
-              action={<span className="buttons"><OpenTodo app={app} todo={f} onNotice={onNotice} />{updateButton(Part.PartTodos, t.updateTodos)}</span>}
+              action={<span className="buttons"><OpenDoc app={app.name} path={todoPath(app, f)} onNotice={onNotice} />{updateButton(Part.PartTodos, t.updateTodos)}</span>}
             >
               {(f.free || listless(f)) && <p className="none">{t.freeHint}</p>}
               {!f.free && <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}

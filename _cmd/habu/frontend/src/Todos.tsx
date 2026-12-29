@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/status";
-import { OpenTodo } from "./DocLink";
+import OpenDoc from "./OpenDoc";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, inside, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { doingTodos, folderOf, message, titleOf, todoCount } from "./view";
+import { doingTodos, folderOf, message, titleOf, todoCount, todoPath } from "./view";
 
 const FIRST = 8; // 1つの TODO.md で、はじめに出す数
 
@@ -92,7 +92,7 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
               <li key={todo.file}>
                 <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
                 <Sub app={app} todo={todo} />
-                <span className="end"><OpenTodo app={app} todo={todo} onNotice={onNotice} /></span>
+                <span className="end"><OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={onNotice} /></span>
               </li>
             ))}
           </ul>
@@ -123,7 +123,7 @@ function TodoFile({ app, todo, items, all, words, on, onSelect }: FileProps) {
         {listless(todo) && <span className="dirty" title={t.freeHint}>{t.free}</span>}
         <span className="end buttons">
           {editable(todo) && <button className="button tiny" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t.todoAdd}</button>}
-          <OpenTodo app={app} todo={todo} onNotice={on.onNotice} />
+          <OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={on.onNotice} />
         </span>
       </div>
       <TodoList app={app} todo={todo} items={shown} words={words} on={on} />
