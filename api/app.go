@@ -273,19 +273,7 @@ func (a *App) OpenInbox() error {
 	return a.opt.Open(filepath.Join(a.opt.Data, status.InboxFile))
 }
 
-// OpenTodo は app の TODO.md(Todo.File)を、関連付けられたアプリで開く。
-func (a *App) OpenTodo(app, file string) error {
-	s, err := a.find(app)
-	if err != nil {
-		return err
-	}
-	if err := checkTodo(s, file); err != nil {
-		return err
-	}
-	return a.opt.Open(file)
-}
-
-// checkTodo は、file が s の TODO.md か。画面から受け取ったパスを、そのまま開いたり書き換えたりしないため。
+// checkTodo は、file が s の TODO.md か。画面から受け取ったパスを、そのまま読んだり書き換えたりしないため。
 func checkTodo(s *status.AppStatus, file string) error {
 	for _, t := range s.Todos {
 		if t.File == file {

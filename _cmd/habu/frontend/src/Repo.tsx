@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
+import DocLink from "./DocLink";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
@@ -10,7 +11,7 @@ import { Edit } from "./Register";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
@@ -155,7 +156,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             <h1><Name app={app} /></h1>
             <button className="edit-button" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label={t.editHint} title={t.editHint}>{EDIT_ICON}</button>
           </div>
-          {app.readme && <button className="link readme" onClick={() => api.OpenDoc(app.name, app.readme).catch((e) => onNotice(message(e)))} title={t.openWindow}>{app.readme}</button>}
+          {app.readme && <DocLink app={app.name} path={app.readme} onNotice={onNotice} />}
           <div className="mono sub wrap">{app.dir}</div>
           {app.summary && <p>{app.summary}</p>}
           {(app.state || app.release || app.lastActivity) && (
@@ -310,7 +311,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
               {!f.free && <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}
               {editable(f) && <AddTodo app={app} todo={f} on={on} />}
               <DoneList app={app} todo={f} on={on} />
-              <button className="more" onClick={() => api.OpenTodo(app.name, f.file).catch((e) => onNotice(message(e)))}>{t.openTodo}</button>
+              <DocLink app={app.name} path={todoPath(app, f)} text={t.openTodo} onNotice={onNotice} />
             </Fold>
           ))}
         </div>

@@ -44,11 +44,17 @@ export default function DocWindow({ app, path, failure }: Props) {
       }),
       // 同じものを、もう一度開こうとした
       Events.On("doc", (e) => {
-        if (e.data === location.search.slice(1) && nowRef.current !== path) setOpens((n) => n + 1);
+        if (e.data !== location.search.slice(1)) return;
+        if (nowRef.current !== path) setOpens((n) => n + 1);
+        else setReads((n) => n + 1);
+      }),
+      // 元のウィンドウで、課題を直した
+      Events.On("todo", (e) => {
+        if (e.data === app) setReads((n) => n + 1);
       }),
     ];
     return () => offs.forEach((off) => off());
-  }, [path]);
+  }, [app, path]);
 
   return (
     <div className="window">

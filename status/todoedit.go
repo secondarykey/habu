@@ -267,7 +267,7 @@ func RemoveTodo(file string, ref TodoRef) (*TodoChange, error) {
 			return nil, err
 		}
 		if e.nested {
-			return nil, errors.New(lang.T("中に別の課題があるので消せません。TODO.md を開いて直してください", "This has other to-dos inside it. Open TODO.md to delete it"))
+			return nil, errors.New(lang.T("中に別の課題があるので消せません。TODO.md をエディタで直してください", "This has other to-dos inside it. Edit TODO.md in an editor to delete it"))
 		}
 		return &todoPatch{at: e.at, end: e.end}, nil
 	})

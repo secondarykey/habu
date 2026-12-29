@@ -146,13 +146,6 @@ export function OpenInbox(): $CancellablePromise<void> {
 }
 
 /**
- * OpenTodo は app の TODO.md(Todo.File)を、関連付けられたアプリで開く。
- */
-export function OpenTodo(app: string, file: string): $CancellablePromise<void> {
-    return $Call.ByID(3878274718, app, file);
-}
-
-/**
  * OpenURL は、Markdown に書いてある Web のリンクを開く。ほかのアプリを動かすリンク(file: など)は開かない。
  */
 export function OpenURL(link: string): $CancellablePromise<void> {

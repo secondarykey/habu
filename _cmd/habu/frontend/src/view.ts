@@ -44,6 +44,9 @@ export const titleOf = (name: string) => {
 /** アプリの中のフォルダにある TODO.md なら、その場所(server/)。すぐ下なら空 */
 export const folderOf = (a: AppStatus, todo: Todo) => (todo.label === a.name ? "" : todo.label.slice(a.name.length + 1) + "/");
 
+/** TODO.md の、アプリのフォルダからの相対 */
+export const todoPath = (a: AppStatus, todo: Todo) => folderOf(a, todo) + baseName(todo.file);
+
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** 取り込み済みのブランチがどこに入っているかと、すぐには消せない理由 */

@@ -373,23 +373,6 @@ func TestInbox(t *testing.T) {
 	}
 }
 
-func TestOpenTodo(t *testing.T) {
-	var opened string
-	a := newApp(t, t.TempDir(), newData(t), func(s string) error { opened = s; return nil })
-	r, err := a.Refresh()
-	if err != nil {
-		t.Fatal(err)
-	}
-	file := r.Apps[0].Todos[0].File
-	if err := a.OpenTodo("Tools/foo", file); err != nil || opened != file {
-		t.Errorf("%q, %v", opened, err)
-	}
-	opened = ""
-	if err := a.OpenTodo("Tools/foo", filepath.Join(filepath.Dir(file), "run.exe")); err == nil || opened != "" {
-		t.Error("TODO.md ではないものを開いた")
-	}
-}
-
 // 画面から直した課題がファイルにも前の結果にも入り、最後の1つだけ元に戻せること
 func TestEditTodo(t *testing.T) {
 	data := newData(t)

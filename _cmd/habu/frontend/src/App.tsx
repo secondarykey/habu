@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Events } from "@wailsio/runtime";
 import { App as api, type Settings as Values, type State, type TodoEdited } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, type AppStatus, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
@@ -134,7 +135,10 @@ export default function App({ first, failure }: { first: State | null; failure: 
   }, []);
   const onTodo = useCallback((e: TodoEdited, done: string) => {
     again.current = true; // 調べている途中のものには、書き換える前の課題が入っている
-    if (e.app) update(e.app);
+    if (e.app) {
+      update(e.app);
+      Events.Emit("todo", e.app.name); // TODO.md を開いているウィンドウも読み直す(DocWindow.tsx)
+    }
     setTodoEdits((n) => n + 1);
     setUndo(e.undo ? { id: e.undo, done: [done, e.added && t.todoStaged, e.note].filter(Boolean).join(t.sentence) } : null);
     setNotice("");

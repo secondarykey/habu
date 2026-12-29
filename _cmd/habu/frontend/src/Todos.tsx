@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/status";
+import DocLink from "./DocLink";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, inside, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { doingTodos, folderOf, message, titleOf, todoCount } from "./view";
+import { doingTodos, folderOf, message, titleOf, todoCount, todoPath } from "./view";
 
 const FIRST = 8; // 1つの TODO.md で、はじめに出す数
 
@@ -36,9 +37,6 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
   const total = apps.reduce((n, a) => n + todoCount(a), 0);
   const shown = listed.reduce((n, f) => n + f.items.length, 0);
 
-  const open = (app: AppStatus, todo: Todo) => {
-    api.OpenTodo(app.name, todo.file).catch((e) => onNotice(message(e)));
-  };
   const add = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -77,7 +75,7 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
         </div>
         <div className="todo-files">
           {listed.map(({ app, todo, items }) => (
-            <TodoFile key={todo.file} app={app} todo={todo} items={items} all={words.length > 0} words={words} on={on} onSelect={onSelect} onOpen={() => open(app, todo)} />
+            <TodoFile key={todo.file} app={app} todo={todo} items={items} all={words.length > 0} words={words} on={on} onSelect={onSelect} />
           ))}
         </div>
         {listed.length === 0 && <p className="none">{words.length ? t.noMatches : t.none}</p>}
@@ -94,7 +92,7 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
               <li key={todo.file}>
                 <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
                 <Sub app={app} todo={todo} />
-                <button className="button tiny end" onClick={() => open(app, todo)}>{t.openFile}</button>
+                <span className="end"><DocLink app={app.name} path={todoPath(app, todo)} text={t.openTodo} onNotice={onNotice} /></span>
               </li>
             ))}
           </ul>
@@ -110,9 +108,9 @@ function pick(app: AppStatus, todo: Todo, words: string[]) {
   return sorted((todo.items ?? []).filter((i) => words.every((w) => name.includes(w) || i.text.toLowerCase().includes(w) || inside(i).includes(w))));
 }
 
-type FileProps = { app: AppStatus; todo: Todo; items: ReturnType<typeof pick>; all: boolean; words: string[]; on: OnTodo; onSelect: (name: string) => void; onOpen: () => void };
+type FileProps = { app: AppStatus; todo: Todo; items: ReturnType<typeof pick>; all: boolean; words: string[]; on: OnTodo; onSelect: (name: string) => void };
 
-function TodoFile({ app, todo, items, all, words, on, onSelect, onOpen }: FileProps) {
+function TodoFile({ app, todo, items, all, words, on, onSelect }: FileProps) {
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const shown = all || more || items.length <= FIRST + 1 ? items : items.slice(0, FIRST); // 「ほか 1 件」にするくらいなら、そのまま出す
@@ -125,7 +123,7 @@ function TodoFile({ app, todo, items, all, words, on, onSelect, onOpen }: FilePr
         {listless(todo) && <span className="dirty" title={t.freeHint}>{t.free}</span>}
         <span className="end buttons">
           {editable(todo) && <button className="button tiny" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t.todoAdd}</button>}
-          <button className="button tiny" onClick={onOpen}>{t.openTodo}</button>
+          <DocLink app={app.name} path={todoPath(app, todo)} text={t.openTodo} onNotice={on.onNotice} />
         </span>
       </div>
       <TodoList app={app} todo={todo} items={shown} words={words} on={on} />

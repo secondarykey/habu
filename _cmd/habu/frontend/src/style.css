@@ -399,7 +399,8 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .notice .link { margin-left: 14px; color: inherit; }
 .notice { border-radius: 6px; background: var(--text); color: var(--bar); padding: 10px 16px; font-size: 13px; overflow-wrap: anywhere; }
 
-.readme { margin-top: 2px; font-size: 13px; font-weight: 400; }
+.doc-link { margin-top: 2px; font-size: 13px; font-weight: 400; }
+.columns .doc-link { margin-top: 10px; }
 .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -12px; border-left: 3px solid var(--edge); padding-left: 14px; }
 .ask p { flex: 1; min-width: 300px; font-size: 13px; }
 /* 登録は、タイトルバーを残して、今の画面の上に重ねる */
