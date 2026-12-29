@@ -7,6 +7,7 @@ export {
 };
 
 export type {
+    BranchDeleted,
     Edited,
     Settings,
     State,

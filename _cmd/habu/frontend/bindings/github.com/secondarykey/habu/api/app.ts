@@ -54,6 +54,13 @@ export function CreateTodo(app: string, text: status$0.TodoText): $CancellablePr
 }
 
 /**
+ * DeleteBranch は app の、消してよい(status.MergedBranch.Safe)手元のブランチを1つ消し、ブランチの欄を調べ直す。
+ */
+export function DeleteBranch(app: string, branch: string): $CancellablePromise<$models.BranchDeleted | null> {
+    return $Call.ByID(2111128625, app, branch);
+}
+
+/**
  * Detail は1つのアプリの詳しい中身(変更したファイル)を調べる。版や課題も調べ直し、一覧のほうにも入れる。グラフは Update の PartGraph で調べる。
  */
 export function Detail(app: string): $CancellablePromise<status$0.Detail | null> {

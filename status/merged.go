@@ -1,10 +1,15 @@
 package status
 
-// 取り込み済みのブランチ。消してよいかどうかを、画面と AI が見て決められるようにする。habu は消さない。
+// 取り込み済みのブランチ。消してよいかどうかを、画面と AI が見て決められるようにする。画面からは、消してよいものだけを消せる。
 
 import (
+	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
+
+	"github.com/secondarykey/habu/lang"
 )
 
 // MergedBranch は、取り込み前のコミットを持たない手元のブランチ。今のブランチと、手元の main(origin の既定のブランチと同じ名前)は入れない。
@@ -117,4 +122,22 @@ func (g *GitStatus) markWorktrees() {
 			}
 		}
 	}
+}
+
+// DeleteBranch は手元のブランチ name を消し、それがあったコミットの省略しないハッシュを返す。origin のブランチには触らない。
+// 画面に出したあとで変わっているかもしれないので、消す直前に調べ直し、消してよいものでなければ消さない。
+func DeleteBranch(dir, name string) (string, error) {
+	g := &GitStatus{}
+	if err := g.scanOthers(dir, func(time.Time) {}); err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(g.Merged, func(m MergedBranch) bool { return m.Name == name && m.Safe })
+	if i < 0 {
+		return "", fmt.Errorf(lang.T("%s は、今は「消してよい」ではないので、消しませんでした", "%s was not deleted because it is no longer safe to delete"), name)
+	}
+	// 調べてから消すまでに変わっても、git がもう一度確かめて断るように、-D や update-ref は使わない
+	if _, err := gitRaw(dir, "branch", "-d", "--", name); err != nil {
+		return "", err
+	}
+	return g.Merged[i].tip, nil
 }

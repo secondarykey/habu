@@ -6,6 +6,21 @@
 import * as status$0 from "../status/models.js";
 
 /**
+ * BranchDeleted は DeleteBranch の結果。
+ */
+export interface BranchDeleted {
+    /**
+     * 調べ直した状態
+     */
+    "app": status$0.AppStatus | null;
+
+    /**
+     * 消したブランチがあったコミット。ここに作り直せば元に戻る
+     */
+    "hash": string;
+}
+
+/**
  * Edited は EditProject の結果。
  */
 export interface Edited {

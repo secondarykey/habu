@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
-import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
+import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type MergedBranch, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
+import Confirm from "./Confirm";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
@@ -47,6 +49,9 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
   const pickedNow = useRef("");
   const [editing, setEditing] = useState(false); // 登録を変更している
   const [commit, setCommit] = useState<CommitDetail | null>(null);
+  const [asking, setAsking] = useState<MergedBranch | null>(null); // 消してよいか聞いているブランチ
+  const [deleting, setDeleting] = useState(""); // 消しているブランチ
+  const [deleted, setDeleted] = useState<{ name: string; hash: string }[]>([]); // ここで消したブランチ。作り直せるように、画面を離れるまで出しておく
   const turn = useRef(0); // 後から頼んだものだけを使う
   const shown = useRef(true); // まだこのアプリを出しているか
 
@@ -127,6 +132,25 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
       .Commit(app.name, next)
       .then((c) => pickedNow.current === next && setCommit(c))
       .catch((e) => onNotice(message(e)));
+  };
+
+  const deleteBranch = async (name: string) => {
+    setAsking(null);
+    setDeleting(name);
+    try {
+      const r = await api.DeleteBranch(app.name, name);
+      if (!r || !shown.current) return;
+      setDeleted((d) => [...d, { name, hash: r.hash }]);
+      if (r.app) onApp(r.app);
+      update(Part.PartGraph);
+    } catch (e) {
+      if (!shown.current) return;
+      onNotice(message(e));
+      await update(Part.PartBranches); // 前に調べたときと変わっている
+      if (shown.current) update(Part.PartGraph);
+    } finally {
+      if (shown.current) setDeleting("");
+    }
   };
 
   const edited = (name: string, next: Report | null) => {
@@ -258,7 +282,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
                 <Files key={picked} app={app.name} source={picked} files={commit.files ?? []} version={0} />
               </section>
             )}
-            {(branches.length > 0 || done.length > 0 || trees.length > 0) && (
+            {(branches.length > 0 || done.length > 0 || trees.length > 0 || deleted.length > 0) && (
               <div className="branches">
                 <Fold
                   title={t.branchesTitle}
@@ -280,6 +304,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
                       <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
                         <span className="mono wrap">{m.name}</span>
                         <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : m.worktree && !m.worktreeMissing ? t.inUse : t.check}</span>
+                        {m.safe && <button className="button tiny" onClick={() => setAsking(m)} disabled={!!deleting} aria-label={t.branchDeleteOf(m.name)}>{t.branchDelete}</button>}
                         <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
                       </li>
                     ))}
@@ -296,11 +321,23 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
                     ))}
                   </ul>
                 </Fold>
+                <div className="deleted" role="status">{deleted.map((d) => <p key={d.name + d.hash} className="sub wrap">{t.branchDeleted(d.name, d.hash)}</p>)}</div>
               </div>
             )}
           </Fold>
         )}
       </div>
+
+      {asking && createPortal(
+        <Confirm
+          title={t.branchDeleteTitle(asking.name)}
+          lines={[asking.notIn ? t.branchOnlyHere(asking.in, asking.notIn) : t.branchKept(asking.in), ...(g?.remote ? [t.branchOriginStays] : [])]}
+          action={t.branchDelete}
+          onDone={() => deleteBranch(asking.name)}
+          onCancel={() => setAsking(null)}
+        />,
+        document.body,
+      )}
 
       <div className="columns">
         <div>

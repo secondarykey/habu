@@ -478,6 +478,32 @@ func (a *App) FetchQuiet(app string) error {
 	return status.FetchQuiet(s.Dir)
 }
 
+// BranchDeleted は DeleteBranch の結果。
+type BranchDeleted struct {
+	App  *status.AppStatus `json:"app"`  // 調べ直した状態
+	Hash string            `json:"hash"` // 消したブランチがあったコミット。ここに作り直せば元に戻る
+}
+
+// DeleteBranch は app の、消してよい(status.MergedBranch.Safe)手元のブランチを1つ消し、ブランチの欄を調べ直す。
+func (a *App) DeleteBranch(app, branch string) (*BranchDeleted, error) {
+	out := &BranchDeleted{}
+	d, err := a.detail(app, func(s *status.AppStatus, dirs []string) (*status.Detail, error) {
+		hash, err := status.DeleteBranch(s.Dir, branch)
+		if err != nil {
+			log.Warn("ブランチを消しませんでした", "name", app, "branch", branch, "err", err)
+			return nil, err
+		}
+		log.Notice("ブランチを消しました", "name", app, "branch", branch, "hash", hash)
+		out.Hash = hash[:min(len(hash), 10)]
+		return status.UpdatePart(s, status.PartBranches, dirs)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.App = d.App
+	return out, nil
+}
+
 // Commit は1つのコミットの中身を返す。
 func (a *App) Commit(app, hash string) (*status.CommitDetail, error) {
 	s, err := a.find(app)

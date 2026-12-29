@@ -225,6 +225,54 @@ func TestMergedBranches(t *testing.T) {
 		"used 要確認 origin/main と同じ worktree tree(無い false)")
 }
 
+// 消してよいものだけが消え、画面に出したあとで変わったものは残ること
+func TestDeleteBranch(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 1, "branch", "claude/old", "main~1")
+	gitAt(t, dir, 1, "branch", "pushed", "main~1")
+	gitAt(t, dir, 1, "push", "-q", "-u", "origin", "pushed")
+	gitAt(t, dir, 1, "branch", "moved", "main~1")
+	gitAt(t, dir, 1, "branch", "used", "main")
+	gitAt(t, dir, 1, "branch", "taken", "main~1")
+	wantSafe := func(want ...string) {
+		t.Helper()
+		got := []string{}
+		for _, m := range reportOf(t, dir).Git.Merged {
+			if m.Safe {
+				got = append(got, m.Name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("消してよいもの: %v、ほしいのは %v", got, want)
+		}
+	}
+	wantSafe("claude/old", "moved", "pushed", "taken", "used")
+
+	// 出したあとで、コミットが増えた・worktree で使い始めた
+	base := gitAt(t, dir, 0, "rev-parse", "main~1")
+	gitAt(t, dir, 1, "switch", "-q", "moved")
+	commits(t, dir, "new")
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	gitAt(t, dir, 1, "worktree", "add", "-q", filepath.Join(filepath.Dir(dir), "tree"), "taken")
+	for _, name := range []string{"moved", "taken", "main", "none", "", "--all"} {
+		if hash, err := DeleteBranch(dir, name); err == nil {
+			t.Errorf("%q を消した(%s)", name, hash)
+		}
+	}
+	for _, name := range []string{"claude/old", "pushed"} {
+		if hash, err := DeleteBranch(dir, name); err != nil || hash != base {
+			t.Errorf("%s: %q, %v", name, hash, err)
+		}
+	}
+	if got, want := gitAt(t, dir, 0, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"), "main\nmoved\ntaken\nused"; got != want {
+		t.Errorf("残ったもの: %q、ほしいのは %q", got, want)
+	}
+	if !refExists(dir, "refs/remotes/origin/pushed") || gitAt(t, dir, 0, "ls-remote", "--heads", "origin", "pushed") == "" {
+		t.Error("origin のブランチまで消えた")
+	}
+}
+
 func TestReportWorktrees(t *testing.T) {
 	base := t.TempDir()
 	dir := newApp(t, base, "app", 2)

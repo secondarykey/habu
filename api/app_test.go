@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/secondarykey/habu/lang"
@@ -290,6 +291,47 @@ func TestUpdatePart(t *testing.T) {
 	}
 	if d, err := a.Update("Tools/foo", status.PartWork); err != nil || d.App.Git != nil || d.App.Group != status.NoGit || d.Work == nil {
 		t.Fatalf("%+v, %v", d, err)
+	}
+}
+
+// 消してよいブランチを消すと、一覧からも除かれること。消せなかったら、一覧は変わらないこと
+func TestDeleteBranch(t *testing.T) {
+	data := newData(t)
+	foo := filepath.Join(filepath.Dir(data), "tools", "foo")
+	git := func(args ...string) string {
+		t.Helper()
+		args = append([]string{"-C", foo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		out, err := exec.Command("git", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "-b", "main")
+	git("add", ".")
+	git("commit", "-qm", "1")
+	git("branch", "done")
+	a := newApp(t, t.TempDir(), data, nil)
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := r.Apps[0].Git.Merged; len(m) != 1 || !m[0].Safe {
+		t.Fatalf("はじめ: %+v", m)
+	}
+	if _, err := a.DeleteBranch("Tools/foo", "main"); err == nil || a.State().Report.Apps[0] != r.Apps[0] {
+		t.Fatalf("消してよくないもの: %v", err)
+	}
+	d, err := a.DeleteBranch("Tools/foo", "done")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.App.Git.Merged) != 0 || a.State().Report.Apps[0] != d.App || !strings.HasPrefix(git("rev-parse", "HEAD"), d.Hash) || len(d.Hash) < 7 {
+		t.Fatalf("%+v %+v", d, d.App.Git.Merged)
+	}
+	git("branch", "done", d.Hash) // 出したハッシュで作り直せる
+	if _, err := a.DeleteBranch("bar", "done"); err == nil {
+		t.Fatal("無いアプリのブランチを消せた")
 	}
 }
 

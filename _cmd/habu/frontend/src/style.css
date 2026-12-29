@@ -273,6 +273,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .branches { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .branches .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); column-gap: 28px; border: 0; }
 .branches .list li { align-content: flex-start; }
+.branches .deleted p { margin-top: 8px; }
 .commit pre { margin: 8px 0 0; font: inherit; font-size: 13px; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .commit .list { margin-top: 10px; }
 
