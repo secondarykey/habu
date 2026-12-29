@@ -78,7 +78,7 @@ func run() int {
 
 	var window *application.WebviewWindow
 	app := application.New(application.Options{
-		Name:        "habu",
+		Name:        "Habu",
 		Description: "手元のリポジトリを横断して見る",
 		// 渡さないと、wails3 build の exe では Wails のログ(エラーも)が捨てられる
 		Logger:   log.Logger(),
@@ -104,7 +104,7 @@ func run() int {
 		return application.NewRGB(246, 248, 251)
 	}
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "habu " + displayVersion(),
+		Title:            "Habu " + displayVersion(),
 		Width:            1360,
 		Height:           900,
 		MinWidth:         900,

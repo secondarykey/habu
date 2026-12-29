@@ -6,9 +6,9 @@ version: '3'
 # This information is used to generate the build assets.
 info:
   companyName: "secondarykey"
-  productName: "habu"
+  productName: "Habu"
   productIdentifier: "com.github.secondarykey.habu"
-  description: "habu"
+  description: "Habu"
   copyright: "(c) 2026 secondarykey"
   comments: "手元のリポジトリを横断して見る"
   version: "0.2.1"

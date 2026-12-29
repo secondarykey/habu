@@ -61,7 +61,7 @@ func ReadProjects(data string) ([]Project, error) {
 		return nil, fmt.Errorf(lang.T("%s を読めません: %w", "Could not read %s: %w"), file, err)
 	}
 	if f.Version != projectsVersion {
-		return nil, fmt.Errorf(lang.T("%s は、この habu では読めない版です(%d)", "%s uses a version this habu cannot read (%d)"), file, f.Version)
+		return nil, fmt.Errorf(lang.T("%s は、この Habu では読めない版です(%d)", "%s uses a version this Habu cannot read (%d)"), file, f.Version)
 	}
 	var errs []error
 	for i := range f.Projects {

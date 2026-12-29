@@ -28,7 +28,7 @@ go run ./_cmd/build.go install       # リポジトリの直下で。habu.exe �
   - `opener.go` — 設定で変えられる「開く」ボタン。プログラムを動かすのは `_cmd/habu/open_windows.go` の `runProgram`、アイコンを取り出すのは `icon_windows.go`
 - `lang/` — Go で作って画面に出す文(エラーの理由など)の言語を選ぶ。画面の決まった文は `_cmd/habu/frontend/src/text.ts` に、日本語と英語で並べてある
 - `log/` — ログ([wenteasy/log](https://github.com/wenteasy/log) が土台)。ログはどこからもここの関数で出す。出口は画面の `main.go` が決める
-- `_cmd/habu/` — 画面。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`。Markdown は `markdown.ts` で HTML にする([marked](https://github.com/markedjs/marked) で変換し、[DOMPurify](https://github.com/cure53/DOMPurify) で害のあるものを除く)
+- `_cmd/habu/` — 画面。画面・タイトルバー・exe のプロパティに出す名前は「Habu」、ID(exe・モジュール・データのフォルダ・`UniqueID`)は `habu`。`go.mod` は別で、`main.go` は Wails につなぐだけ。画面の中身は `frontend/src/`。Markdown は `markdown.ts` で HTML にする([marked](https://github.com/markedjs/marked) で変換し、[DOMPurify](https://github.com/cure53/DOMPurify) で害のあるものを除く)
 - `_cmd/build.go` — 画面の版上げ・ビルド・インストール
 - `_cmd/habu-cli/` — コマンド。`rules.md` は `habu-cli rules` で出す決まり。`_` で始まるフォルダは `./...` に入らないので、テストは `go test ./... ./_cmd/habu-cli`
 - `commands/` — Claude Code のコマンドの元(`/do` `/todo` `/triage` `/habu`)。`habu-cli` があればどのフォルダでも動くので、使うところの `.claude/commands/` へ写す。どのフォルダでも使うものは、`~/.claude/skills/<名前>/SKILL.md` として写す(`.claude/` は Git に入れない)

@@ -243,7 +243,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
   return (
     <div className="window">
       <Titlebar>
-        <button className="brand" title={t.showWork} onClick={() => openPage("work")} onDoubleClick={(e) => e.stopPropagation()}>habu</button>
+        <button className="brand" title={t.showWork} onClick={() => openPage("work")} onDoubleClick={(e) => e.stopPropagation()}>Habu</button>
       </Titlebar>
 
       <div className="body" inert={covered}>
