@@ -31,7 +31,7 @@ type Props = {
 export default function Repo({ app, generated, terminal, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [comparing, setComparing] = useState(false); // 「origin との差」を開いている。グラフは、開いているときだけ調べる
+  const [comparing, setComparing] = useState(false); // 「ブランチ」を開いている。グラフは、開いているときだけ調べる
   const graph = detail?.graph;
   const shownGraph = useRef(graph); // 開いて見ているグラフ
   shownGraph.current = comparing ? graph : null;

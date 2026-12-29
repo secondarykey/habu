@@ -32,7 +32,7 @@ habu-cli todo create             # 今いるフォルダに TODO.md のひな形
 
 - `git.merged` は取り込み済みのブランチ。`safe` なら `git branch -d` で消してよく、失われるコミットは無い。`in` は入っているブランチ
 - `git.unpushed` は origin のどのブランチにも無いコミットの数。`git.ahead` は `git.upstream` より先のコミットの数
-- origin とは、最後に取得した時点(`git.fetchedAt`)の情報で比べる。`habu-cli` は `git fetch` しない(画面の「origin をまとめて取得」か、「origin との差」の更新ボタンでする)
+- origin とは、最後に取得した時点(`git.fetchedAt`)の情報で比べる。`habu-cli` は `git fetch` しない(画面の「origin をまとめて取得」か、「ブランチ」の更新ボタンでする)
 - 最後に動いた日は、コミットと、未コミットのファイルの更新日の新しいほう。`TODO.md` の更新日は数えない(habu から課題を足しただけのアプリが作業中に見えるため)
 - リモートの URL に書いてあるトークンやパスワードは出さない(画面も同じ)
 
