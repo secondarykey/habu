@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { Opener } from "../bindings/github.com/secondarykey/habu/api";
 import { DOWN_ICON, EDIT_ICON, REMOVE_ICON, UP_ICON } from "./icons";
+import OpenerIcon, { type Icons } from "./OpenerIcon";
 import { t } from "./text";
 import { baseName, chooseProgram, openerName } from "./view";
 
@@ -9,11 +10,12 @@ const BUILT_IN = ["claude", "code", "folder", "terminal"]; // api の OpenClaude
 type Props = {
   value: Opener[];
   terminal: string;
+  icons: Icons;
   onChange: (next: Opener[]) => Promise<string>; // 変えられなければ、その理由を返す
 };
 
 /** プロジェクトの画面の「開く」ボタンを、並べ替え、外し、プログラムを足す */
-export default function Openers({ value, terminal, onChange }: Props) {
+export default function Openers({ value, terminal, icons, onChange }: Props) {
   const [editing, setEditing] = useState<Opener | null>(null); // 足すときは id が空
   const [error, setError] = useState("");
   const change = async (next: Opener[]) => {
@@ -44,14 +46,15 @@ export default function Openers({ value, terminal, onChange }: Props) {
     <button onClick={act} disabled={disabled || !!editing} aria-label={hint} title={hint}>{icon}</button>
   );
   return (
-    <fieldset className="openers">
-      <legend>{t.openers}</legend>
+    <div className="openers">
+      <p className="sub">{t.openersHint}</p>
       <ul className="list">
         {value.map((o, i) => {
           const name = openerName(o, terminal);
           if (o.id && o.id === editing?.id) return <li key={o.id}>{form}</li>;
           return (
             <li key={o.id}>
+              <OpenerIcon id={o.id} name={name} icons={icons} />
               <span className="wrap">{name}</span>
               <span className="mono sub line" title={o.program}>{o.program && baseName(o.program)}</span>
               <span className="tools">
@@ -74,8 +77,7 @@ export default function Openers({ value, terminal, onChange }: Props) {
         </span>
       )}
       {error && !editing && <p className="danger wrap" role="alert">{error}</p>}
-      <p className="sub">{t.openersHint}</p>
-    </fieldset>
+    </div>
   );
 }
 

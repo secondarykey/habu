@@ -152,6 +152,11 @@ nav p { padding: 12px 10px; font-size: 13px; color: var(--sub); }
 .heading > .buttons { align-self: center; color: var(--text); }
 
 .button { border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+.button.icon { padding: 6px; }
+.opener-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; }
+.opener-icon img { width: 20px; height: 20px; }
+.opener-icon b { width: 20px; border-radius: 4px; background: var(--hover); font-size: 13px; line-height: 20px; text-align: center; }
+.line-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .button.small { padding: 5px 10px; font-size: 12px; }
 .button:hover { background: var(--hover); }
 .button.delete { border-color: var(--delete); color: var(--danger); }
@@ -425,6 +430,9 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .segments label:has(:checked) { background: var(--hover); font-weight: 700; box-shadow: inset 0 -3px var(--push); }
 .segments label:has(:focus-visible) { outline: 2px solid var(--strong); outline-offset: 1px; border-radius: 4px; z-index: 1; }
 .segments input { position: absolute; opacity: 0; }
+.settings { min-height: min(440px, 100%); }
+.settings .tabs { position: static; margin: -8px 0 0; background: none; }
+.settings .choices:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
 .openers { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .openers .list { margin-bottom: 2px; }
 .openers .list li { align-items: center; padding: 4px 2px; }

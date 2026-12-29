@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -100,6 +101,32 @@ func (a *App) run(id, dir string) (ok bool, err error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+// OpenerIcons は「開く」ボタンのアイコンを、Opener.ID ごとに画像のデータ URL で返す。取り出せないものは入れない。
+func (a *App) OpenerIcons() map[string]string {
+	out := map[string]string{}
+	if a.opt.Icon == nil {
+		return out
+	}
+	for _, o := range a.Settings().Openers {
+		key := o.ID
+		if o.Program != "" {
+			key = "program " + o.Program // 番号は、外したあとで別のプログラムに使うことがある
+		}
+		if x, ok := a.icons.Load(key); ok {
+			out[o.ID] = x.(string)
+			continue
+		}
+		b, err := a.opt.Icon(o.ID, o.Program)
+		if err != nil || len(b) == 0 {
+			log.Info("アイコンを取り出せません", "id", o.ID, "program", o.Program, "err", err)
+			continue
+		}
+		out[o.ID] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)
+		a.icons.Store(key, out[o.ID])
+	}
+	return out
 }
 
 // FillArgs は args の DirMark を dir にした、Windows のコマンドラインを返す。

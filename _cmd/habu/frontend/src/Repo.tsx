@@ -10,6 +10,7 @@ import Graph, { guessHeight, remember } from "./Graph";
 import { EDIT_ICON, UPDATE_ICON } from "./icons";
 import { Edit } from "./Register";
 import OpenDoc from "./OpenDoc";
+import OpenerIcon, { type Icons } from "./OpenerIcon";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
@@ -22,6 +23,7 @@ type Props = {
   generated: string; // 全体を調べ直した時刻。変わったら、ここも調べ直す
   terminal: string; // ターミナルを開くボタンの名前。空なら出さない
   openers: Opener[]; // フォルダを開くボタン
+  icons: Icons;
   groups: string[];
   todoEdits: number; // TODO.md を書き換えた回数。変わったら、未コミットも調べ直す
   on: OnTodo;
@@ -31,7 +33,7 @@ type Props = {
 };
 
 // 1つのリポジトリ。アプリを切り替えるたびに作り直される(App.tsx の key)。
-export default function Repo({ app, generated, terminal, openers, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
+export default function Repo({ app, generated, terminal, openers, icons, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [comparing, setComparing] = useState(false); // 「ブランチ」を開いている。グラフは、開いているときだけ調べる
@@ -159,6 +161,9 @@ export default function Repo({ app, generated, terminal, openers, groups, todoEd
     onEdited(name, next);
     if (name === app.name) load(); // 変える前に頼んでいた分は使わない
   };
+  const openButton = (id: string, name: string) => (
+    <button key={id} className="button icon" onClick={() => onOpen(app.name, id)} aria-label={t.openIn(name)} title={t.openIn(name)}><OpenerIcon id={id} name={name} icons={icons} /></button>
+  );
   const g = app.git;
   const todos = app.todos ?? [];
   const noTodo = !todos.some((f) => f.label === app.name); // すぐ下に TODO.md が無い(中のフォルダにはあるかもしれない)
@@ -198,10 +203,8 @@ export default function Repo({ app, generated, terminal, openers, groups, todoEd
           {app.readme && <span className="readme">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
         </div>
         <div className="buttons">
-          {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => (
-            <button key={o.id} className="button" onClick={() => onOpen(app.name, o.id)} title={o.program || undefined}>{openerName(o, terminal)}</button>
-          ))}
-          {g?.github && <button className="button" onClick={() => onOpen(app.name, "github")}>GitHub</button>}
+          {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => openButton(o.id, openerName(o, terminal)))}
+          {g?.github && openButton("github", "GitHub")}
         </div>
       </header>
 

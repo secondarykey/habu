@@ -4,6 +4,7 @@ import { App as api, type Settings as Values, type State, type TodoEdited } from
 import { Group, type AppStatus, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
 import { Register } from "./Register";
+import type { Icons } from "./OpenerIcon";
 import Repo from "./Repo";
 import Settings, { apply } from "./Settings";
 import Sidebar from "./Sidebar";
@@ -37,6 +38,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
   const [page, setPage] = useState<Page>("work");
   const [folder, setFolder] = useState<Folder | null>(null); // 選んで、登録しようとしているフォルダ
   const [settings, setSettings] = useState(first?.settings);
+  const [icons, setIcons] = useState<Icons>(null); // 「開く」ボタンのアイコン
   const [setting, setSetting] = useState(false); // 設定を出しているか
   const [asking, setAsking] = useState<"" | "rescan" | "fetch">(""); // 全部にすることを、始めてよいか聞いている
   const [took, setTook] = useState(0); // 前に全体を調べ直すのにかかった時間(ミリ秒)。まだなら 0
@@ -97,6 +99,15 @@ export default function App({ first, failure }: { first: State | null; failure: 
     const timer = setTimeout(() => setUndo(null), UNDO_TIME);
     return () => clearTimeout(timer);
   }, [undo]);
+
+  const openers = settings?.openers;
+  useEffect(() => {
+    let current = true;
+    if (openers) api.OpenerIcons().catch(() => null).then((x) => current && setIcons(x ?? {}));
+    return () => {
+      current = false;
+    };
+  }, [openers]);
 
   const change = async (next: Values): Promise<string> => {
     try {
@@ -266,7 +277,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
               <button className="button" onClick={register}>{t.register}</button>
             </div>
           ) : (
-            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={settings?.openers ?? []} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onEdited={onEdited} onRemoved={onRemoved} />
+            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={openers ?? []} icons={icons} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onEdited={onEdited} onRemoved={onRemoved} />
           )}
           {/* 絞り込みや開いたものが、プロジェクトを開いて戻っても残るように、出したまま隠す */}
           {report && apps.length > 0 && (
@@ -294,7 +305,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
         <Confirm title={t.fetchTitle(withOrigin.length)} lines={[t.fetchSlow, t.fetchThen]} action={t.fetchStart} onDone={() => answer(true)} onCancel={() => answer(false)} />
       )}
 
-      {setting && settings && <Settings value={settings} terminal={terminal} onChange={change} onClose={closeSettings} />}
+      {setting && settings && <Settings value={settings} terminal={terminal} icons={icons} onChange={change} onClose={closeSettings} />}
 
       <footer className="status">
         <span role="status">

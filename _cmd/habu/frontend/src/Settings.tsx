@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { Settings as Value, State } from "../bindings/github.com/secondarykey/habu/api";
 import Openers from "./Openers";
+import type { Icons } from "./OpenerIcon";
 import { setLanguage, t } from "./text";
 
 /** 設定を画面に効かせる。文は、このあとに描いたものから変わる */
@@ -12,13 +13,15 @@ export function apply(state: State) {
 type Props = {
   value: Value;
   terminal: string; // ターミナルの名前。開けなければ空
+  icons: Icons;
   onChange: (next: Value) => Promise<string>; // 変えられなければ、その理由を返す
   onClose: () => void;
 };
 
 /** アプリの設定。選ぶとすぐに変わり、残る */
-export default function Settings({ value, terminal, onChange, onClose }: Props) {
+export default function Settings({ value, terminal, icons, onChange, onClose }: Props) {
   const title = useId();
+  const [page, setPage] = useState<"basic" | "programs">("basic");
   const [error, setError] = useState("");
   const set = async (next: Value) => setError(await onChange(next));
   // 押したボタンが消えたり押せなくなったりしても閉じられるように、フォーカスの場所によらず受け取る
@@ -34,29 +37,37 @@ export default function Settings({ value, terminal, onChange, onClose }: Props) 
           <h2 id={title}>{t.settings}</h2>
           <button className="button tiny end" onClick={onClose}>{t.close}</button>
         </div>
-        <Choice
-          label={t.language}
-          value={value.language}
-          options={[["system", t.system], ["ja", "日本語"], ["en", "English"]]}
-          onChange={(language) => set({ ...value, language })}
-          autoFocus
-        />
-        <Choice
-          label={t.theme}
-          value={value.theme}
-          options={[["system", t.system], ["light", t.light], ["dark", t.dark]]}
-          onChange={(theme) => set({ ...value, theme })}
-        />
-        {error && <p className="danger wrap" role="alert">{error}</p>}
-        <Openers value={value.openers ?? []} terminal={terminal} onChange={(openers) => onChange({ ...value, openers })} />
+        <div className="tabs" role="group" aria-label={t.settings}>
+          <button aria-pressed={page === "basic"} onClick={() => setPage("basic")} autoFocus>{t.basicTab}</button>
+          <button aria-pressed={page === "programs"} onClick={() => setPage("programs")}>{t.programs}</button>
+        </div>
+        {/* 書きかけのものが残るように、出したまま隠す */}
+        <div className="choices" hidden={page !== "basic"}>
+          <Choice
+            label={t.language}
+            value={value.language}
+            options={[["system", t.system], ["ja", "日本語"], ["en", "English"]]}
+            onChange={(language) => set({ ...value, language })}
+          />
+          <Choice
+            label={t.theme}
+            value={value.theme}
+            options={[["system", t.system], ["light", t.light], ["dark", t.dark]]}
+            onChange={(theme) => set({ ...value, theme })}
+          />
+          {error && <p className="danger wrap" role="alert">{error}</p>}
+        </div>
+        <div hidden={page !== "programs"}>
+          <Openers value={value.openers ?? []} terminal={terminal} icons={icons} onChange={(openers) => onChange({ ...value, openers })} />
+        </div>
       </div>
     </div>
   );
 }
 
-type ChoiceProps = { label: string; value: string; options: [string, string][]; onChange: (value: string) => void; autoFocus?: boolean };
+type ChoiceProps = { label: string; value: string; options: [string, string][]; onChange: (value: string) => void };
 
-function Choice({ label, value, options, onChange, autoFocus }: ChoiceProps) {
+function Choice({ label, value, options, onChange }: ChoiceProps) {
   const name = useId();
   return (
     <fieldset>
@@ -64,7 +75,7 @@ function Choice({ label, value, options, onChange, autoFocus }: ChoiceProps) {
       <div className="segments">
         {options.map(([v, text]) => (
           <label key={v}>
-            <input type="radio" name={name} checked={v === value} onChange={() => onChange(v)} autoFocus={autoFocus && v === value} />
+            <input type="radio" name={name} checked={v === value} onChange={() => onChange(v)} />
             <span>{text}</span>
           </label>
         ))}

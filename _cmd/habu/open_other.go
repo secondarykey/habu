@@ -50,4 +50,7 @@ func runProgram(program, args, dir string) error {
 }
 
 // terminal は、Windows のほかではまだ開けない。
-func terminal() (name string, open func(dir string) error) { return "", nil }
+func terminal() (name, icon string, open func(dir string) error) { return "", "", nil }
+
+// openerIcon は、Windows のほかではまだ取り出せない。画面が、頭文字などで代える。
+func openerIcon(id, program, terminal string) ([]byte, error) { return nil, nil }

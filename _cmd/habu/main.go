@@ -55,7 +55,7 @@ func run() int {
 	defer logs.Close()
 	log.Notice("起動", "version", displayVersion(), "commit", buildCommit)
 
-	terminalName, openTerminal := terminal()
+	terminalName, terminalIcon, openTerminal := terminal()
 	paint := func() {} // ウィンドウの地の色を、今のテーマに合わせる
 	var openDoc func(app, path string)
 	svc, err := api.New(api.Options{
@@ -64,6 +64,7 @@ func run() int {
 		Open:         openExternal,
 		Terminal:     openTerminal,
 		Run:          runProgram,
+		Icon:         func(id, program string) ([]byte, error) { return openerIcon(id, program, terminalIcon) },
 		TerminalName: terminalName,
 		LogErr:       logErr,
 		Language:     systemLanguage(),

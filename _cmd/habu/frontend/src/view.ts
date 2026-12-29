@@ -136,4 +136,4 @@ export async function chooseProgram(title: string): Promise<string> {
 
 /** 「開く」ボタンの名前。はじめからあるものは、ここで決める */
 export const openerName = (o: Opener, terminal: string) =>
-  ({ claude: t.openClaude, code: "VS Code", folder: t.folder, terminal: terminal || t.terminal })[o.id] ?? o.name;
+  ({ claude: "Claude Code", code: "VS Code", folder: t.folder, terminal: terminal || t.terminal })[o.id] ?? o.name;

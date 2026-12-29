@@ -22,17 +22,18 @@ import (
 
 // Options は App の動かし方。空の項目は既定のものになる。
 type Options struct {
-	Data         string                                // データ(projects.json・INBOX.md)のフォルダ(既定: status.DefaultData)
-	Version      string                                // 画面に出す版
-	Open         func(string) error                    // URL かフォルダを、OS で関連付けられたもので開く
-	Terminal     func(dir string) error                // フォルダでターミナルを開く。無ければ画面にボタンを出さない
-	Run          func(program, args, dir string) error // 足したプログラムを dir で動かす。args の DirMark は dir にする
-	TerminalName string                                // ターミナルの名前(Git Bash など)。空なら「ターミナル」
-	LogErr       error                                 // ログを残す準備ができなかった理由。画面で知らせる
-	Language     string                                // OS の言語(ja / en)。設定が「システム既定」のときに使う。空なら ja
-	OnSettings   func(Settings)                        // 設定が変わったときに呼ぶ
-	OpenDoc      func(app, path string)                // Markdown を、別のウィンドウで開く
-	Cache        string                                // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
+	Data         string                                   // データ(projects.json・INBOX.md)のフォルダ(既定: status.DefaultData)
+	Version      string                                   // 画面に出す版
+	Open         func(string) error                       // URL かフォルダを、OS で関連付けられたもので開く
+	Terminal     func(dir string) error                   // フォルダでターミナルを開く。無ければ画面にボタンを出さない
+	Run          func(program, args, dir string) error    // 足したプログラムを dir で動かす。args の DirMark は dir にする
+	TerminalName string                                   // ターミナルの名前(Git Bash など)。空なら「ターミナル」
+	Icon         func(id, program string) ([]byte, error) // 「開く」ボタンのアイコン(PNG)。id と program は Opener のもの
+	LogErr       error                                    // ログを残す準備ができなかった理由。画面で知らせる
+	Language     string                                   // OS の言語(ja / en)。設定が「システム既定」のときに使う。空なら ja
+	OnSettings   func(Settings)                           // 設定が変わったときに呼ぶ
+	OpenDoc      func(app, path string)                   // Markdown を、別のウィンドウで開く
+	Cache        string                                   // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
 }
 
 // App は画面から呼ばれる。
@@ -48,6 +49,8 @@ type App struct {
 	edit sync.Mutex // 登録や設定を同時に2つ書き換えない
 
 	details sync.Map // フォルダごとの *sync.Mutex。同じアプリを同時に2つ調べない
+
+	icons sync.Map // 取り出したアイコン。Opener の ID と Program から、画像のデータ URL
 
 	undo   *todoUndo // 最後の TODO.md の書き換え。mu で守る
 	undoID int

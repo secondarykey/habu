@@ -160,6 +160,13 @@ export function OpenURL(link: string): $CancellablePromise<void> {
 }
 
 /**
+ * OpenerIcons は「開く」ボタンのアイコンを、Opener.ID ごとに画像のデータ URL で返す。取り出せないものは入れない。
+ */
+export function OpenerIcons(): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(428121173);
+}
+
+/**
  * Refresh は全アプリを調べ直す。
  */
 export function Refresh(): $CancellablePromise<status$0.Report | null> {

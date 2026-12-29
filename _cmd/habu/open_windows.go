@@ -44,12 +44,7 @@ func runProgram(program, args, dir string) error {
 //
 // フォルダも claude:// も同じやり方で開け、関連付けが無いときに画面で知らせられるよう、ShellExecute を直接呼ぶ。
 func shellOpen(target, args, dir string) error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	// 開く相手によっては COM が要る。すでに用意されていてもエラー(S_FALSE)が返るが、そのまま使える
-	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err == nil || err == windows.Errno(1) {
-		defer windows.CoUninitialize()
-	}
+	defer useCOM()() // 開く相手によっては要る
 	p, err := windows.UTF16PtrFromString(target)
 	if err != nil {
 		return err
@@ -76,13 +71,32 @@ func shellOpen(target, args, dir string) error {
 	return fmt.Errorf(lang.T("開けませんでした: %s: %w", "Could not open %s: %w"), target, err)
 }
 
-// terminal はアプリのフォルダで開くターミナルの、名前(決まった名前が無ければ空)と開き方。
-// Git Bash(Git for Windows に入っている)があればそれ、無ければ Windows のターミナル、それも無ければコマンドプロンプト。
-func terminal() (name string, open func(dir string) error) {
-	if bash := gitBash(); bash != "" {
-		return "Git Bash", func(dir string) error { return start(exec.Command(bash, "--cd="+dir), dir) }
+// useCOM は今のスレッドで COM を使えるようにし、片付ける関数を返す。
+func useCOM() (done func()) {
+	runtime.LockOSThread()
+	// すでに用意されていてもエラー(S_FALSE)が返るが、そのまま使える
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err != nil && err != windows.Errno(1) {
+		return runtime.UnlockOSThread
 	}
-	return "", func(dir string) error {
+	return func() {
+		windows.CoUninitialize()
+		runtime.UnlockOSThread()
+	}
+}
+
+// terminal はアプリのフォルダで開くターミナルの、名前(決まった名前が無ければ空)と、アイコンを取り出すもの(shellIcon に渡す)と、開き方。
+// Git Bash(Git for Windows に入っている)があればそれ、無ければ Windows のターミナル、それも無ければコマンドプロンプト。
+func terminal() (name, icon string, open func(dir string) error) {
+	if bash := gitBash(); bash != "" {
+		return "Git Bash", bash, func(dir string) error { return start(exec.Command(bash, "--cd="+dir), dir) }
+	}
+	icon = "cmd.exe"
+	if _, err := exec.LookPath("wt.exe"); err == nil {
+		icon = `shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App`
+	} else if cmd, err := exec.LookPath(icon); err == nil {
+		icon = cmd
+	}
+	return "", icon, func(dir string) error {
 		if wt, err := exec.LookPath("wt.exe"); err == nil {
 			return start(exec.Command(wt, "-d", "."), dir) // パスの ; を区切りと読まれないように、今のフォルダで渡す
 		}

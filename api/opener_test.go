@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -84,6 +85,40 @@ func TestOpeners(t *testing.T) {
 	if s := open().Settings(); openerIDs(s) != "code" || s.Theme != "dark" {
 		t.Errorf("%+v", s)
 	}
+}
+
+// アイコンは、番号が同じでもプログラムが違えば取り直し、取れないものは入れないこと
+func TestOpenerIcons(t *testing.T) {
+	a := newApp(t, t.TempDir(), newData(t), nil)
+	if got := a.OpenerIcons(); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+	n := 0
+	a.opt.Icon = func(id, program string) ([]byte, error) {
+		n++
+		if id == OpenCode {
+			return nil, os.ErrNotExist
+		}
+		return []byte(id + program), nil
+	}
+	want := func(calls int, icons map[string]string) {
+		t.Helper()
+		if got := a.OpenerIcons(); n != calls || !maps.Equal(got, icons) {
+			t.Errorf("%d 回, %v", n, got)
+		}
+	}
+	set := func(program string) {
+		t.Helper()
+		if _, err := a.SaveSettings(Settings{Openers: []Opener{{ID: OpenCode}, {ID: "1", Name: "x", Program: program}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const head = "data:image/png;base64,"
+	set("a")
+	want(2, map[string]string{"1": head + "MWE="})
+	want(3, map[string]string{"1": head + "MWE="}) // 取れなかったものだけ、もう一度試す
+	set("b")
+	want(5, map[string]string{"1": head + "MWI="})
 }
 
 func TestFillArgs(t *testing.T) {
