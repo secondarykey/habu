@@ -161,9 +161,6 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     onEdited(name, next);
     if (name === app.name) load(); // 変える前に頼んでいた分は使わない
   };
-  const openButton = (id: string, name: string) => (
-    <button key={id} className="button icon" onClick={() => onOpen(app.name, id)} aria-label={t.openIn(name)} title={t.openIn(name)}><OpenerIcon id={id} name={name} icons={icons} /></button>
-  );
   const g = app.git;
   const todos = app.todos ?? [];
   const noTodo = !todos.some((f) => f.label === app.name); // すぐ下に TODO.md が無い(中のフォルダにはあるかもしれない)
@@ -200,11 +197,14 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
       <header className="repo-head">
         <div className="title-row">
           <h1><Name app={app} /></h1>
-          {app.readme && <span className="readme">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
+          {g?.github && <span className="beside">GitHub<button className="button tiny" onClick={() => onOpen(app.name, "github")} aria-label={t.openGitHub(g.github)} title={t.openGitHub(g.github)}>{t.open}</button></span>}
+          {app.readme && <span className="beside">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
         </div>
         <div className="buttons">
-          {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => openButton(o.id, openerName(o, terminal)))}
-          {g?.github && openButton("github", "GitHub")}
+          {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => {
+            const name = openerName(o, terminal);
+            return <button key={o.id} className="button icon" onClick={() => onOpen(app.name, o.id)} aria-label={t.openIn(name)} title={t.openIn(name)}><OpenerIcon id={o.id} name={name} icons={icons} /></button>;
+          })}
         </div>
       </header>
 
