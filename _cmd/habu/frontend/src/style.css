@@ -208,12 +208,12 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; min-width: 0; }
 .readme { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--sub); }
 .readme .button { color: var(--text); }
-.about { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-/* 版・ビルドなど。値の長さはまちまちなので、列をそろえずに続けて並べる */
-.about dl { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0; }
-.about dl > div { display: flex; gap: 8px; min-width: 0; }
-.notes { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--sub); }
-.memo { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--line); padding-left: 10px; }
+/* 概要。どのアプリでも値の始まる位置が同じになるよう、項目名の幅を決めておく */
+.about { margin: 0 0 6px; font-size: 13px; line-height: 20px; }
+.about > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--line); padding: 3px 2px; }
+.versions { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 0 16px; }
+.versions > span { display: contents; }
+.memo { white-space: pre-wrap; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .panel { background: var(--panel); border-radius: 8px; padding: 14px 18px; }
 .panel .heading { margin-bottom: 6px; }

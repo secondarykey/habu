@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
@@ -140,16 +140,24 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
   const trees = worktrees(app);
   const branches = unmerged(app);
   const done = merged(app);
-  const setup = [
+  const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
+  const written: [string, ReactNode][] = [
+    [t.summary, app.summary],
+    [t.state, app.state],
+    [t.release, app.release],
+    [t.memo, app.memo && <span className="memo">{app.memo}</span>],
+    [t.lastActivity, app.lastActivity && when(app.lastActivity)],
+    [t.folder, <span className="mono">{app.dir}</span>],
+  ];
+  const setup = ([
     [t.tech, (app.tech ?? []).join(" ")],
-    [t.version, t.list(versions(app).map((v) => t.versionIn(v.value, v.path)))],
+    [t.version, versions(app).length > 0 && <span className="versions">{versions(app).map((v, i) => <span key={i}><span>{v.value}</span><span className="sub">{v.path}</span></span>)}</span>],
     [t.copies, t.list(app.setup?.sync ?? [])],
     [t.latestTag, app.setup?.tag],
     [t.build, t.list(app.setup?.build ?? [])],
     [".github", workflows(app)],
-    ["AGENTS.md", app.agents < 0 ? "" : kb(app.agents)],
-  ].filter(([, v]) => v);
-  const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
+    ["AGENTS.md", app.agents >= 0 && <span className={agents}>{kb(app.agents)}</span>],
+  ] as [string, ReactNode][]).filter(([, v]) => v);
   const brief = t.list([versions(app)[0]?.value, app.summary].filter((x) => !!x).map(String));
   const loose = trees.reduce((n, w) => n + w.looseCommits, 0);
   const changes = trees.reduce((n, w) => n + w.changes, 0);
@@ -192,19 +200,9 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
             </span>
           }
         >
-          <div className="about">
-            <div className="mono sub wrap">{app.dir}</div>
-            {app.summary && <p>{app.summary}</p>}
-            {(app.state || app.release || app.lastActivity) && (
-              <p className="notes">
-                {app.state && <span>{app.state}</span>}
-                {app.release && <span>{t.releaseAt(app.release)}</span>}
-                {app.lastActivity && <span>{t.lastActivity(when(app.lastActivity))}</span>}
-              </p>
-            )}
-            {setup.length > 0 && <dl>{setup.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={"wrap " + (k === "AGENTS.md" ? agents : "")}>{v}</dd></div>)}</dl>}
-            {app.memo && <p className="memo">{app.memo}</p>}
-          </div>
+          <dl className="about">
+            {[...written.filter(([, v]) => v), ...setup].map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="wrap">{v}</dd></div>)}
+          </dl>
         </Fold>
         {editing && <Edit app={app} groups={groups} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
         {g && (
