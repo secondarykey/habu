@@ -7,7 +7,7 @@ import Confirm from "./Confirm";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
-import { EDIT_ICON, UPDATE_ICON } from "./icons";
+import { EDIT_ICON, GITHUB_ICON, UPDATE_ICON } from "./icons";
 import { Edit } from "./Register";
 import OpenDoc from "./OpenDoc";
 import OpenerIcon, { type Icons } from "./OpenerIcon";
@@ -197,7 +197,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
       <header className="repo-head">
         <div className="title-row">
           <h1><Name app={app} /></h1>
-          {g?.github && <span className="beside">GitHub<button className="button tiny" onClick={() => onOpen(app.name, "github")} aria-label={t.openGitHub(g.github)} title={t.openGitHub(g.github)}>{t.open}</button></span>}
+          {g?.github && <button className="github" onClick={() => onOpen(app.name, "github")} aria-label={t.openGitHub(g.github)} title={t.openGitHub(g.github)}>{GITHUB_ICON}</button>}
           {app.readme && <span className="beside">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
         </div>
         <div className="buttons">
