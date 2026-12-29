@@ -5,8 +5,8 @@ import type { OpenIn } from "./App";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
-import { UPDATE_ICON } from "./icons";
-import { Edit, Remove } from "./Register";
+import { EDIT_ICON, UPDATE_ICON } from "./icons";
+import { Edit } from "./Register";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
@@ -41,7 +41,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
   const [updating, setUpdating] = useState<Part[]>([]); // 調べ直している欄
   const [picked, setPicked] = useState("");
   const pickedNow = useRef("");
-  const [asking, setAsking] = useState<"" | "edit" | "remove">(""); // 登録の変更か削除を聞いている
+  const [editing, setEditing] = useState(false); // 登録を変更している
   const [commit, setCommit] = useState<CommitDetail | null>(null);
   const turn = useRef(0); // 後から頼んだものだけを使う
   const shown = useRef(true); // まだこのアプリを出しているか
@@ -120,9 +120,8 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
       .catch((e) => onNotice(message(e)));
   };
 
-  const ask = (what: "edit" | "remove") => setAsking(asking === what ? "" : what);
   const edited = (name: string, next: Report | null) => {
-    setAsking("");
+    setEditing(false);
     onEdited(name, next);
     if (name === app.name) load(); // 変える前に頼んでいた分は使わない
   };
@@ -152,13 +151,12 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
     <div className="page">
       <header className="repo-head">
         <div>
-          <h1><Name app={app} /></h1>
-          {app.readme && <button className="link readme" onClick={() => api.OpenDoc(app.name, app.readme).catch((e) => onNotice(message(e)))} title={t.openWindow}>{app.readme}</button>}
-          <div className="registration">
-            <span className="mono sub">{app.dir}</span>
-            <button className="button tiny" onClick={() => ask("edit")} aria-expanded={asking === "edit"} title={t.editHint}>{t.edit}</button>
-            <button className="button tiny delete" onClick={() => ask("remove")} aria-expanded={asking === "remove"} title={t.removeHint}>{t.remove}</button>
+          <div className="title-row">
+            <h1><Name app={app} /></h1>
+            <button className="edit-button" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label={t.editHint} title={t.editHint}>{EDIT_ICON}</button>
           </div>
+          {app.readme && <button className="link readme" onClick={() => api.OpenDoc(app.name, app.readme).catch((e) => onNotice(message(e)))} title={t.openWindow}>{app.readme}</button>}
+          <div className="mono sub wrap">{app.dir}</div>
           {app.summary && <p>{app.summary}</p>}
           {(app.state || app.release || app.lastActivity) && (
             <p className="notes">
@@ -183,8 +181,7 @@ export default function Repo({ app, generated, terminal, groups, todoEdits, on, 
         )}
         {app.memo && <p className="memo">{app.memo}</p>}
       </header>
-      {asking === "edit" && <Edit app={app} groups={groups} onDone={edited} onCancel={() => setAsking("")} />}
-      {asking === "remove" && <Remove app={app} onDone={onRemoved} onCancel={() => setAsking("")} />}
+      {editing && <Edit app={app} groups={groups} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
 
       {(error || app.group === Group.Error) && (
         <div className="error" role="alert"><strong>{t.scanFailed}</strong><span>{error || app.error}</span><button className="link" onClick={load} disabled={loading}>{t.retry}</button></div>

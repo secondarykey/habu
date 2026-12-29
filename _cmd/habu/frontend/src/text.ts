@@ -163,7 +163,6 @@ const ja = {
   undone: "元に戻しました",
 
   // プロジェクト
-  edit: "変更",
   editHint: "グループ・名前・状態・概要・公開先・メモを変更する",
   remove: "削除",
   removeHint: "登録を削除する",
@@ -245,7 +244,8 @@ const ja = {
   addN: (n: number) => (n > 1 ? `${n} 個を登録` : "登録"),
   chooseProject: "プロジェクトのフォルダを選ぶ",
   chooseAgain: "選び直す",
-  removeConfirm: "登録を削除します。フォルダの中身はそのままですが、ここに書いた状態・概要・公開先・メモは消えます。",
+  removeTitle: (name: string) => `${name} の登録を削除しますか？`,
+  removeConfirm: "フォルダの中身はそのままですが、ここに書いた状態・概要・公開先・メモは消えます。",
   groupPlaceholder: "新しい名前も書ける",
 };
 
@@ -404,7 +404,6 @@ const en: typeof ja = {
   undo: "Undo",
   undone: "Undone",
 
-  edit: "Edit",
   editHint: "Edit the group, name, status, summary, publish location and notes",
   remove: "Remove",
   removeHint: "Remove from the list",
@@ -484,7 +483,8 @@ const en: typeof ja = {
   addN: (n) => (n > 1 ? `Add ${n} projects` : "Add"),
   chooseProject: "Choose the project folder",
   chooseAgain: "Choose another",
-  removeConfirm: "This removes the project from the list. The folder stays as it is, but the status, summary, publish location and notes you wrote here are deleted.",
+  removeTitle: (name) => `Remove ${name} from the list?`,
+  removeConfirm: "The folder stays as it is, but the status, summary, publish location and notes you wrote here are deleted.",
   groupPlaceholder: "Or type a new name",
 };
 

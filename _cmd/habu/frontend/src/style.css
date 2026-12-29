@@ -204,6 +204,9 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 
 .repo-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px 16px; }
 .repo-head h1 { font-size: 22px; line-height: 1.3; }
+.title-row { display: flex; align-items: flex-start; gap: 8px; }
+.edit-button { flex: none; display: grid; place-items: center; width: 26px; height: 24px; margin-top: 3px; border-radius: 5px; opacity: .7; }
+.edit-button:is(:hover, [aria-expanded="true"]) { background: var(--hover); opacity: 1; }
 .repo-head p { margin-top: 6px; font-size: 13px; }
 /* 版・ビルドなど。値の長さはまちまちなので、列をそろえずに続けて並べる */
 .basics { flex: 0 0 100%; display: flex; align-items: flex-start; gap: 12px; border-block: 1px solid var(--line); padding: 7px 0; }
@@ -222,7 +225,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 /* 欄ごとの更新ボタン。どの欄でも右の端に置く */
 .update { display: grid; place-items: center; align-self: center; width: 26px; height: 24px; margin-left: auto; border: 1px solid var(--edge); border-radius: 5px; }
 .update:hover:enabled { background: var(--hover); }
-.update svg { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.update svg, .edit-button svg { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .update.busy svg { animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
@@ -397,8 +400,6 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .notice { border-radius: 6px; background: var(--text); color: var(--bar); padding: 10px 16px; font-size: 13px; overflow-wrap: anywhere; }
 
 .readme { margin-top: 2px; font-size: 13px; font-weight: 400; }
-.registration { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 2px; }
-.registration .mono { margin-right: 6px; overflow-wrap: anywhere; }
 .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -12px; border-left: 3px solid var(--edge); padding-left: 14px; }
 .ask p { flex: 1; min-width: 300px; font-size: 13px; }
 /* 登録は、タイトルバーを残して、今の画面の上に重ねる */
@@ -435,6 +436,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .fields textarea { border: 1px solid var(--edge); border-radius: 6px; background: var(--field); padding: 5px 10px; font-size: 13px; color: var(--text); resize: vertical; }
 .folder { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; font-size: 12px; }
 .edit .danger { min-width: 0; }
+.edit .buttons .delete { margin-left: auto; }
 
 /* 失われるおそれのあるものは、途中で切らずに出す */
 .kind.danger + .text { white-space: normal; }

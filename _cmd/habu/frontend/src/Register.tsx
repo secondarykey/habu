@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Folder, Project, Report } from "../bindings/github.com/secondarykey/habu/status";
+import Confirm from "./Confirm";
 import { t } from "./text";
 import { chooseFolder, message, shortName, titleOf } from "./view";
 
@@ -71,15 +73,16 @@ export function Register({ folder, groups, onAdded, onCancel }: RegisterProps) {
   );
 }
 
-type AskProps = {
+type EditProps = {
   app: AppStatus;
+  groups: string[];
   onDone: (name: string, report: Report | null) => void;
+  onRemoved: (name: string, report: Report | null) => void;
   onCancel: () => void;
 };
 
-
-/** 登録してあるアプリの、グループ・名前・フォルダと、人が書くこと(状態・概要・公開先・メモ)を変更する */
-export function Edit({ app, groups, onDone, onCancel }: AskProps & { groups: string[] }) {
+/** 登録してあるアプリの、グループ・名前・フォルダと、人が書くこと(状態・概要・公開先・メモ)を変更する。登録の削除もここから */
+export function Edit({ app, groups, onDone, onRemoved, onCancel }: EditProps) {
   const [next, setNext] = useState<Project>({
     category: app.category,
     name: shortName(app),
@@ -90,6 +93,7 @@ export function Edit({ app, groups, onDone, onCancel }: AskProps & { groups: str
     memo: app.memo,
   });
   const { busy, error, run } = useEdit();
+  const [removing, setRemoving] = useState(false); // 削除してよいか聞いている
   const states = useId();
   const set = (change: Partial<Project>) => setNext({ ...next, ...change });
   const submit = (e: FormEvent) => {
@@ -98,6 +102,10 @@ export function Edit({ app, groups, onDone, onCancel }: AskProps & { groups: str
       const r = await api.EditProject(app.name, next);
       if (r) onDone(r.name, r.report);
     });
+  };
+  const remove = () => {
+    setRemoving(false);
+    run(async () => onRemoved(app.name, await api.RemoveProject(app.name)));
   };
   const choose = async () => {
     const dir = await chooseFolder(t.chooseProject);
@@ -127,23 +135,10 @@ export function Edit({ app, groups, onDone, onCancel }: AskProps & { groups: str
       <span className="buttons">
         <button className="button" disabled={busy}>{t.save}</button>
         <button type="button" className="button" onClick={onCancel} disabled={busy}>{t.cancel}</button>
+        <button type="button" className="button delete" onClick={() => setRemoving(true)} disabled={busy} title={t.removeHint}>{t.remove}</button>
       </span>
+      {removing && createPortal(<Confirm title={t.removeTitle(titleOf(app.name))} lines={[t.removeConfirm]} action={t.remove} danger onDone={remove} onCancel={() => setRemoving(false)} />, document.body)}
     </form>
-  );
-}
-
-/** 登録を削除する */
-export function Remove({ app, onDone, onCancel }: AskProps) {
-  const { busy, error, run } = useEdit();
-  return (
-    <div className="ask">
-      <p>{t.removeConfirm}</p>
-      <span className="buttons">
-        <button className="button small delete sure" onClick={() => run(async () => onDone(app.name, await api.RemoveProject(app.name)))} disabled={busy}>{t.remove}</button>
-        <button className="button small" onClick={onCancel} disabled={busy}>{t.cancel}</button>
-      </span>
-      {error && <p className="danger wrap" role="alert">{error}</p>}
-    </div>
   );
 }
 

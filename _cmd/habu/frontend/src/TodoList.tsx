@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { App as api, type TodoEdited } from "../bindings/github.com/secondarykey/habu/api";
 import { Part, type AppStatus, type Todo, type TodoLine, type TodoPlace, type TodoText } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
+import { EDIT_ICON } from "./icons";
 import { t } from "./text";
 import { message } from "./view";
 
@@ -87,7 +88,7 @@ export default function TodoList({ app, todo, items, words = [], on }: ListProps
                 {can && (
                   <span className="end tools">
                     <button disabled={busy} onClick={() => start(i)} aria-label={t.todoEdit} title={t.todoEdit}>
-                      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 13.5L3.2 10.6L10.8 3L13 5.2L5.4 12.8ZM9.4 4.4L11.6 6.6" /></svg>
+                      {EDIT_ICON}
                     </button>
                     <Trash disabled={busy} onClick={() => setRemoving(i)} />
                   </span>
