@@ -43,6 +43,14 @@ func TestDoc(t *testing.T) {
 		}
 	}
 
+	a.opt.OpenNews = func(app string) { shown = append(shown, app) }
+	if err := a.OpenNews("Tools/foo"); err != nil || len(shown) != 2 || shown[1] != "Tools/foo" {
+		t.Errorf("%q, %v", shown, err)
+	}
+	if err := a.OpenNews("bar"); err == nil || len(shown) != 2 {
+		t.Errorf("登録していないものを開けてしまった(%q)", shown)
+	}
+
 	for path, want := range map[string]string{"docs/a b.svg": "image/svg+xml", "README.md": "", "../out.png": "", "none.png": ""} {
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, httptest.NewRequest("GET", "/?"+url.Values{"app": {"Tools/foo"}, "path": {path}}.Encode(), nil))

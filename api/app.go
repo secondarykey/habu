@@ -34,6 +34,7 @@ type Options struct {
 	Language     string                                   // OS の言語(ja / en)。設定が「システム既定」のときに使う。空なら ja
 	OnSettings   func(Settings)                           // 設定が変わったときに呼ぶ
 	OpenDoc      func(app, path string)                   // Markdown を、別のウィンドウで開く
+	OpenNews     func(app string)                         // タグから今までの変更点を、別のウィンドウで開く
 	Cache        string                                   // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
 }
 
@@ -623,7 +624,31 @@ func (a *App) Commit(app, hash string) (*status.CommitDetail, error) {
 	return status.ShowCommit(s.Dir, hash)
 }
 
-// Diff は1つのファイルの差を返す。source は status.FromWork・status.FromPush・コミットのハッシュ。
+// News は、from から今までに入った変更を返す。from は status.NewsOf のもの(空なら決めてもらう)。
+func (a *App) News(app, from string) (*status.News, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	n, err := status.NewsOf(s.Dir, from)
+	if err != nil {
+		return nil, err
+	}
+	log.Info("変更点を調べました", "name", app, "from", n.From, "time", time.Since(start).Round(time.Millisecond))
+	return n, nil
+}
+
+// OpenNews は app の変更点を、別のウィンドウで開く。
+func (a *App) OpenNews(app string) error {
+	if _, err := a.find(app); err != nil {
+		return err
+	}
+	a.opt.OpenNews(app)
+	return nil
+}
+
+// Diff は1つのファイルの差を返す。source は status.FromWork・status.FromPush・News.Source・コミットのハッシュ。
 func (a *App) Diff(app, source string, file status.File) (*status.Diff, error) {
 	s, err := a.find(app)
 	if err != nil {

@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { App as api, type Opener } from "../bindings/github.com/secondarykey/habu/api";
-import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
+import { Group, Part, type AppStatus, type CommitDetail, type Detail, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
 import CommitTodo from "./CommitTodo";
 import Confirm from "./Confirm";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
-import { EDIT_ICON, GITHUB_ICON, STAR_ICON, UPDATE_ICON } from "./icons";
+import { EDIT_ICON, GITHUB_ICON, STAR_ICON, UPDATE_ICON, WINDOW_ICON } from "./icons";
 import { Edit } from "./Register";
 import OpenDoc from "./OpenDoc";
 import OpenerIcon, { type Icons } from "./OpenerIcon";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, openerName, splitBranches, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, openerName, splitBranches, stamp, titleOf, todoPath, total, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const SHOW = "habu.show"; // 下に出すものを覚えておく。どのプロジェクトでも同じ
 type Show = "both" | "changes" | "todos";
@@ -241,6 +241,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
           <button className="star" aria-pressed={app.favorite} onClick={star} disabled={starring} aria-label={t.favorites} title={starHint}>{STAR_ICON}</button>
           {g?.github && <button className="github" onClick={() => onOpen(app.name, "github")} aria-label={t.openGitHub(g.github)} title={t.openGitHub(g.github)}>{GITHUB_ICON}</button>}
           {app.readme && <span className="beside">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
+          {g?.lastCommit && <span className="beside">{t.news}<button className="update" onClick={() => api.OpenNews(app.name).catch((e) => onNotice(message(e)))} aria-label={t.openNews} title={t.openNews}>{WINDOW_ICON}</button></span>}
         </div>
         <div className="buttons">
           {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => {
@@ -445,16 +446,6 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
       </div>
     </div>
   );
-}
-
-function total(files: File[]): string {
-  const known = files.filter((f) => f.status !== "??");
-  const added = files.length - known.length; // Git にまだ入れていないので、行数は分からない
-  const sum = (k: "add" | "del") => known.reduce((n, f) => n + f[k], 0);
-  const parts: string[] = [];
-  if (known.length) parts.push(t.filesN(known.length, sum("add"), sum("del")));
-  if (added) parts.push(t.newN(added));
-  return t.list(parts);
 }
 
 function originText(app: AppStatus): string {

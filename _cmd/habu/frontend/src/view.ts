@@ -1,7 +1,7 @@
 // status.Report を画面に出す形に直す。分け方(group)は Go 側で決まっていて、ここでは決めない。
 import { Dialogs } from "@wailsio/runtime";
 import type { Opener } from "../bindings/github.com/secondarykey/habu/api";
-import type { AppStatus, MergedBranch, Todo, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
+import type { AppStatus, File, MergedBranch, Todo, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 
 export type Tone = "plain" | "dirty" | "branch" | "danger";
@@ -128,6 +128,17 @@ export function changeLabel(status: string): string {
   if (status === "??") return t.change["??"];
   if (status.includes("U") || status === "AA" || status === "DD") return t.change.U;
   return t.change[status.trim()[0]] ?? status;
+}
+
+/** 変更したファイルの数と、足した行・消した行の数 */
+export function total(files: File[]): string {
+  const known = files.filter((f) => f.status !== "??");
+  const added = files.length - known.length; // Git にまだ入れていないので、行数は分からない
+  const sum = (k: "add" | "del") => known.reduce((n, f) => n + f[k], 0);
+  const parts: string[] = [];
+  if (known.length) parts.push(t.filesN(known.length, sum("add"), sum("del")));
+  if (added) parts.push(t.newN(added));
+  return t.list(parts);
 }
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

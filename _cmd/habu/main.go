@@ -58,6 +58,7 @@ func run() int {
 	terminalName, terminalIcon, openTerminal := terminal()
 	paint := func() {} // ウィンドウの地の色を、今のテーマに合わせる
 	var openDoc func(app, path string)
+	var openNews func(app string)
 	svc, err := api.New(api.Options{
 		Data:         *data,
 		Version:      displayVersion(),
@@ -70,6 +71,7 @@ func run() int {
 		Language:     systemLanguage(),
 		OnSettings:   func(api.Settings) { paint() },
 		OpenDoc:      func(app, path string) { openDoc(app, path) },
+		OpenNews:     func(app string) { openNews(app) },
 	})
 	if err != nil {
 		log.Error("起動できません", "err", err)
@@ -119,19 +121,20 @@ func run() int {
 		for _, w := range app.Window.GetAll() {
 			w.SetBackgroundColour(background())
 		}
-		app.Event.Emit("settings") // Markdown のウィンドウの色と言葉も変える(DocWindow.tsx)
+		app.Event.Emit("settings") // 読むだけのウィンドウの色と言葉も変える(Reading.tsx)
 	}
-	openDoc = func(name, path string) {
-		q := url.Values{"app": {name}, "doc": {path}}.Encode()
+	// 読むだけのウィンドウを開く。何を出すかは values で決まる(main.tsx)
+	read := func(title string, values url.Values) {
+		q := values.Encode()
 		if w, ok := app.Window.GetByName(q); ok {
 			w.UnMinimise()
 			w.Focus()
-			app.Event.Emit("doc", q) // 中のリンクから別のものへ移っていたら、頼まれたものに戻す
+			app.Event.Emit("again", q) // 読み直す。中のリンクから別のものへ移っていたら、頼まれたものに戻す
 			return
 		}
 		app.Window.NewWithOptions(application.WebviewWindowOptions{
 			Name:             q,
-			Title:            path, // 開いたら、DocWindow.tsx がプロジェクトの名前も付ける
+			Title:            title, // 開いたら、Reading.tsx がプロジェクトの名前も付ける
 			Width:            960,
 			Height:           860,
 			MinWidth:         480,
@@ -141,6 +144,8 @@ func run() int {
 			URL:              "/?" + q,
 		})
 	}
+	openDoc = func(name, path string) { read(path, url.Values{"app": {name}, "doc": {path}}) }
+	openNews = func(name string) { read(name, url.Values{"app": {name}, "news": {"1"}}) }
 	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { paint() })
 	if err := app.Run(); err != nil {
 		log.Error("異常終了", "err", err)

@@ -75,7 +75,7 @@ export function Detail(app: string): $CancellablePromise<status$0.Detail | null>
 }
 
 /**
- * Diff は1つのファイルの差を返す。source は status.FromWork・status.FromPush・コミットのハッシュ。
+ * Diff は1つのファイルの差を返す。source は status.FromWork・status.FromPush・News.Source・コミットのハッシュ。
  */
 export function Diff(app: string, source: string, file: status$0.File): $CancellablePromise<status$0.Diff | null> {
     return $Call.ByID(2607836749, app, source, file);
@@ -131,6 +131,13 @@ export function MoveGroup(group: string, before: string): $CancellablePromise<st
 }
 
 /**
+ * News は、from から今までに入った変更を返す。from は status.NewsOf のもの(空なら決めてもらう)。
+ */
+export function News(app: string, $from: string): $CancellablePromise<status$0.News | null> {
+    return $Call.ByID(3876274401, app, $from);
+}
+
+/**
  * Open は app を where で開く。where は Opener.ID か OpenGitHub。
  */
 export function Open(app: string, where: string): $CancellablePromise<void> {
@@ -164,6 +171,13 @@ export function OpenFile(app: string, path: string): $CancellablePromise<void> {
  */
 export function OpenInbox(): $CancellablePromise<void> {
     return $Call.ByID(636372846);
+}
+
+/**
+ * OpenNews は app の変更点を、別のウィンドウで開く。
+ */
+export function OpenNews(app: string): $CancellablePromise<void> {
+    return $Call.ByID(4282065377, app);
 }
 
 /**

@@ -346,6 +346,23 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .title-text strong { margin-right: 8px; color: var(--text); }
 .titlebar .update { flex: none; margin: 0 8px 0 auto; --wails-draggable: no-drag; }
 .where { position: sticky; top: -22px; z-index: 1; display: flex; align-items: baseline; gap: 10px; margin: -12px 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); padding: 8px 0; font-size: 12px; color: var(--sub); }
+/* 変更点 */
+.news-bar { position: sticky; top: -22px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -12px 0 20px; border-bottom: 1px solid var(--line); background: var(--bg); padding: 10px 0; }
+.news-bar .end { display: flex; gap: 6px; }
+.news-body { display: flex; flex-direction: column; gap: 30px; }
+.news section { display: flex; flex-direction: column; gap: 14px; }
+.news h2 { border-bottom: 1px solid var(--line); padding-bottom: 4px; font-size: 18px; color: var(--strong); }
+.news h3 { margin: 0 0 4px; font-size: 13px; }
+.news .done { margin: 0; }
+.news .loading { padding: 80px 0; }
+.news .more { align-self: flex-start; margin: 0; }
+.news h2 + .kind-of > .list:first-child { margin-top: -14px; border-top: 0; }
+.list .change { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.change .title { justify-self: start; display: flex; align-items: flex-start; }
+.change .title svg { flex: none; margin-top: 5px; }
+.change .inside { grid-column: 1 / -1; min-width: 0; margin: -4px 0 4px; }
+.change .inside p { margin-bottom: 4px; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.change .files { margin-top: 6px; }
 .markdown { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }

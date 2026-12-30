@@ -460,6 +460,105 @@ export interface MergedBranch {
     "worktreeMissing": boolean;
 }
 
+/**
+ * News は From から今までに入った変更。
+ */
+export interface News {
+    /**
+     * ブランチに居なければ空
+     */
+    "branch": string;
+
+    /**
+     * タグの名前か NewsStart
+     */
+    "from": string;
+
+    /**
+     * Files の差を取るときに FileDiff に渡すもの
+     */
+    "source": string;
+
+    /**
+     * 選べるタグ。新しい順
+     */
+    "tags": NewsTag[] | null;
+
+    /**
+     * 版ごとの変更。新しい順で、先頭はまだどのタグにも無いもの
+     */
+    "parts": NewsPart[] | null;
+
+    /**
+     * From にだけあって、今のブランチに無いコミット
+     */
+    "only": NewsCommit[] | null;
+
+    /**
+     * From と今との、ファイルの差
+     */
+    "files": File[] | null;
+
+    /**
+     * 多いので、新しいほうから newsMax 個までにした
+     */
+    "cut": boolean;
+}
+
+/**
+ * NewsCommit はコミット1つ。
+ */
+export interface NewsCommit {
+    /**
+     * Kind があるとき、件名から feat: などを除く
+     */
+    "commit": Commit;
+
+    /**
+     * feat / fix / perf。ほかは空
+     */
+    "kind": string;
+
+    /**
+     * 件名を除いた本文。Co-Authored-By: などと、どのコミットにも付ける決まり文句は除く
+     */
+    "body": string;
+}
+
+/**
+ * NewsPart は1つの版で入った変更。
+ */
+export interface NewsPart {
+    /**
+     * 同じコミットに付いたタグは、まとめて1つ。空ならまだどのタグにも無いもの
+     */
+    "tags": string[] | null;
+
+    /**
+     * タグを付けた時刻。Tags が空なら null
+     */
+    "time": string | null;
+    "changes": NewsCommit[] | null;
+}
+
+/**
+ * NewsTag はタグ1つ。
+ */
+export interface NewsTag {
+    "name": string;
+    "time": string;
+
+    /**
+     * 今のブランチにあって、このタグに無いコミットの数。マージは数えない
+     */
+    "commits": number;
+
+    /**
+     * 今のブランチからたどれない
+     */
+    "apart": boolean;
+}
+
 export interface Node {
     /**
      * まとめた点なら空

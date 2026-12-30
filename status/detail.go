@@ -297,7 +297,7 @@ const (
 	FromPush = "push" // 未push のもの。ほかはコミットのハッシュ
 )
 
-// FileDiff は1つのファイルの差を返す。source は FromWork・FromPush・コミットのハッシュ。
+// FileDiff は1つのファイルの差を返す。source は FromWork・FromPush・FromSince とコミット・コミットのハッシュ。
 func FileDiff(dir, source string, f File) (*Diff, error) {
 	if !filepath.IsLocal(filepath.FromSlash(f.Path)) || f.Old != "" && !filepath.IsLocal(filepath.FromSlash(f.Old)) {
 		return nil, fmt.Errorf(lang.T("パスの書き方が違います: %s", "Not a valid path: %s"), f.Path)
@@ -323,6 +323,11 @@ func FileDiff(dir, source string, f File) (*Diff, error) {
 		to = "HEAD"
 		from, err = pushedBase(dir)
 	default:
+		if base, ok := strings.CutPrefix(source, FromSince); ok {
+			to = "HEAD"
+			from, err = sinceBase(dir, base)
+			break
+		}
 		if err = checkHash(source); err == nil {
 			to = source
 			from, err = parentOf(dir, source)
