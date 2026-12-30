@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -104,6 +105,7 @@ func New(opt Options) (_ *App, err error) {
 		}
 	} else if c.Data == opt.Data {
 		a.report = c.Report
+		a.sortGroups() // 前に調べたあとで、並び替えているかもしれない
 	}
 	return a, nil
 }
@@ -198,12 +200,49 @@ func (a *App) EditProject(app string, next status.Project) (*Edited, error) {
 		return nil, err
 	}
 	log.Notice("登録を変えました", "name", s.Name, "to", p.ID(), "dir", p.Dir)
-	r := a.replace(s.Dir, func(x status.AppStatus) *status.AppStatus {
+	a.replace(s.Dir, func(x status.AppStatus) *status.AppStatus {
 		x.Name, x.Category, x.Dir = p.ID(), p.Cat, p.Dir
 		x.State, x.Summary, x.Release, x.Memo = p.State, p.Summary, p.Release, p.Memo
 		return &x
 	})
-	return &Edited{Name: p.ID(), Report: r}, nil
+	return &Edited{Name: p.ID(), Report: a.sortGroups()}, nil
+}
+
+// MoveGroup は、グループ group を before のすぐ上に動かし(before が空なら一番下)、前に調べた結果も並べ直して返す。
+func (a *App) MoveGroup(group, before string) (*status.Report, error) {
+	if err := a.editProjects(func(data string) error { return status.MoveGroup(data, group, before) }); err != nil {
+		return nil, err
+	}
+	log.Info("グループを並び替えました", "group", group, "before", before)
+	return a.sortGroups(), nil
+}
+
+// sortGroups は、前に調べた結果をグループの並び順に並べ直して返す。グループの中の順は変えない。
+func (a *App) sortGroups() *status.Report {
+	groups, err := status.Groups(a.opt.Data)
+	if err != nil {
+		log.Warn("グループの並び順を読めません", "err", err)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err != nil || a.report == nil {
+		return a.report
+	}
+	order := map[string]int{}
+	for i, g := range groups {
+		order[g] = i
+	}
+	at := func(x *status.AppStatus) int {
+		if i, ok := order[x.Category]; ok {
+			return i
+		}
+		return len(order)
+	}
+	r := *a.report // 画面に渡した Report は書き換えない
+	r.Apps = slices.Clone(r.Apps)
+	slices.SortStableFunc(r.Apps, func(x, y *status.AppStatus) int { return at(x) - at(y) })
+	a.report = &r
+	return a.report
 }
 
 // SetFavorite は app を、お気に入りにするか外し、変えた状態を返す。

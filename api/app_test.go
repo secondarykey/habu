@@ -424,6 +424,54 @@ func TestSetFavorite(t *testing.T) {
 	}
 }
 
+// 並び替えたグループの順が、画面に出している結果にも、次に開いたときにも入ること
+func TestMoveGroup(t *testing.T) {
+	data, dir, base := newData(t), t.TempDir(), t.TempDir()
+	for _, s := range []string{"bar", "baz"} {
+		if err := os.Mkdir(filepath.Join(base, s), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bar := status.Project{Cat: "Apps", Name: "bar", Dir: filepath.Join(base, "bar")}
+	if _, err := status.AddProjects(data, []status.Project{bar, {Cat: "Apps", Name: "baz", Dir: filepath.Join(base, "baz")}}); err != nil {
+		t.Fatal(err)
+	}
+	groups := func(r *status.Report) string {
+		var out []string
+		for _, x := range r.Apps {
+			out = append(out, x.Category)
+		}
+		return strings.Join(out, " ")
+	}
+	a := newApp(t, dir, data, nil)
+	if _, err := a.MoveGroup("Apps", "Tools"); err != nil { // まだ調べていなくてもよい
+		t.Fatal(err)
+	}
+	before, err := a.Refresh()
+	if err != nil || groups(before) != "Apps Apps Tools" {
+		t.Fatalf("%v, %v", groups(before), err)
+	}
+	r, err := a.MoveGroup("Apps", "")
+	if err != nil || groups(r) != "Tools Apps Apps" || groups(a.State().Report) != "Tools Apps Apps" {
+		t.Fatalf("%v, %v", groups(r), err)
+	}
+	if groups(before) != "Apps Apps Tools" {
+		t.Error("画面に渡した結果を書き換えた")
+	}
+	// 調べ直す前に閉じても、次に開いたときの初めの表示から並んでいる
+	if got := groups(newApp(t, dir, data, nil).State().Report); got != "Tools Apps Apps" {
+		t.Errorf("次に開いたとき: %s", got)
+	}
+	// 別のグループへ移したら、調べ直す前でも、その順の所に出る
+	bar.Cat = "Tools"
+	if e, err := a.EditProject("Apps/bar", bar); err != nil || groups(e.Report) != "Tools Tools Apps" {
+		t.Errorf("%+v, %v", e, err)
+	}
+	if _, err := a.MoveGroup("None", ""); err == nil {
+		t.Error("無いグループを動かせた")
+	}
+}
+
 // 画面から足したメモが INBOX.md の最後に入り、前からある行も改行の形も残ること
 func TestInbox(t *testing.T) {
 	data := newData(t)

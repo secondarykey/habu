@@ -1,5 +1,6 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Group, type AppStatus } from "../bindings/github.com/secondarykey/habu/status";
+import { useGroupDrag } from "./groupDrag";
 import Filter, { active, matches, NONE, type Conditions } from "./Filter";
 import { t } from "./text";
 import { Name } from "./Work";
@@ -9,10 +10,12 @@ type Props = {
   apps: AppStatus[];
   selected: string; // 開いているプロジェクト。空なら「作業中」か「課題」を出している
   onSelect: (name: string) => void;
+  onMoveGroup: (group: string, before: string) => void; // before のすぐ上へ。空なら一番下へ
   onRegister: () => void;
 };
 
-export default function Sidebar({ apps, selected, onSelect, onRegister }: Props) {
+export default function Sidebar({ apps, selected, onSelect, onMoveGroup, onRegister }: Props) {
+  const { drag, start, bind } = useGroupDrag(onMoveGroup);
   const [filter, setFilter] = useState(NONE);
   const [opened, setOpened] = useState<string[]>([]); // 開いているグループ。起動したときはどれも畳んでおく
   const [folded, setFolded] = useState<string[]>([]); // 絞っているあいだは、はじめから全部開いておき、畳んだものを覚える
@@ -64,18 +67,20 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
   return (
     <nav aria-label={t.projects} onKeyDown={move}>
       <Filter apps={apps} value={filter} onChange={change} />
-      <div className="groups">
+      <div className="groups" {...bind}>
         {favorites.length > 0 && (
           <section className="favorites">
             <Heading name={t.favorites} apps={favorites} open={starred} selected={selected} onToggle={(section) => { setStarred(!starred); keep(section); }} />
             {starred && <div className="members">{favorites.map((a) => <Item key={a.name} app={a} full on={a.name === selected} look onSelect={onSelect} />)}</div>}
           </section>
         )}
-        {[...groups].map(([g, list]) => {
+        {[...groups].map(([g, list], i) => {
+          const last = i === groups.size - 1;
+          const drop = drag?.before === g ? "drop" : drag?.before === "" && last ? "drop-last" : undefined;
           const open = narrow ? !folded.includes(g) : opened.includes(g);
           return (
-            <section key={g}>
-              <Heading name={g} apps={list} open={open} selected={above ? "" : selected} onToggle={(section) => toggle(g, section)} />
+            <section key={g} data-group={g} className={drop}>
+              <Heading name={g} apps={list} open={open} selected={above ? "" : selected} dragging={drag?.group === g} onPress={narrow ? undefined : start(g)} onToggle={(section) => toggle(g, section)} />
               {open && <div className="members">{list.map((a) => <Item key={a.name} app={a} on={a.name === selected} look={!above} onSelect={onSelect} />)}</div>}
             </section>
           );
@@ -87,12 +92,12 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
   );
 }
 
-type HeadingProps = { name: string; apps: AppStatus[]; open: boolean; selected: string; onToggle: (section: HTMLElement) => void };
+type HeadingProps = { name: string; apps: AppStatus[]; open: boolean; selected: string; dragging?: boolean; onPress?: (e: PointerEvent<HTMLElement>) => void; onToggle: (section: HTMLElement) => void };
 
-function Heading({ name, apps, open, selected, onToggle }: HeadingProps) {
+function Heading({ name, apps, open, selected, dragging, onPress, onToggle }: HeadingProps) {
   const inside = !open && apps.some((a) => a.name === selected); // 見ているアプリが畳んだ中にある
   return (
-    <button className={"group" + (inside ? " on" : "")} aria-expanded={open} onClick={(e) => onToggle(e.currentTarget.parentElement!)}>
+    <button className={"group" + (inside ? " on" : "") + (dragging ? " dragging" : "")} aria-expanded={open} onPointerDown={onPress} onClick={(e) => onToggle(e.currentTarget.parentElement!)}>
       <svg width="10" height="10" viewBox="0 0 10 10" className={open ? "open" : ""}><path d="M3 1l4 4-4 4" /></svg>
       <span className="name">{name}</span>
       {open ? <span className="count">{apps.length}</span> : <Marks apps={apps} />}

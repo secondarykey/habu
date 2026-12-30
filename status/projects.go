@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,26 +45,82 @@ const projectsVersion = 1
 
 type projectsFile struct {
 	Version  int       `json:"version"`
-	Projects []Project `json:"projects"` // グループが初めて出てきた順が、グループの並び順になる
+	Groups   []string  `json:"groups,omitempty"` // グループの並び順。中のアプリが無くなったものも、また使うときのために残す
+	Projects []Project `json:"projects"`
+}
+
+// groupOrder は、saved に ps の新しいグループを、初めて出てきた順で足す。
+func groupOrder(saved []string, ps []Project) []string {
+	out := slices.Clone(saved)
+	used := map[string]bool{}
+	for _, p := range ps {
+		used[p.Cat] = true
+	}
+	for _, p := range ps {
+		if slices.Contains(out, p.Cat) {
+			continue
+		}
+		// 大文字小文字だけを変えたグループは、場所を変えない
+		if i := slices.IndexFunc(out, func(g string) bool { return !used[g] && strings.EqualFold(g, p.Cat) }); i >= 0 {
+			out[i] = p.Cat
+		} else {
+			out = append(out, p.Cat)
+		}
+	}
+	return out
+}
+
+// Groups は、データのフォルダ data に登録したもののグループを、並び順に返す。中のアプリが無くなったものも入る。
+func Groups(data string) ([]string, error) {
+	f, err := readProjects(data)
+	return groupOrder(f.Groups, f.Projects), err
+}
+
+// MoveGroup は、グループ group を before のすぐ上に動かす。before が空なら一番下に動かす。
+func MoveGroup(data, group, before string) error {
+	return editFile(data, func(f *projectsFile) error {
+		for _, g := range []string{group, before} {
+			if (g != "" || g == group) && !slices.ContainsFunc(f.Projects, func(p Project) bool { return p.Cat == g }) {
+				return noGroup(g)
+			}
+		}
+		if group == before {
+			return nil
+		}
+		f.Groups = slices.DeleteFunc(f.Groups, func(g string) bool { return g == group })
+		at := len(f.Groups)
+		if before != "" {
+			at = slices.Index(f.Groups, before)
+		}
+		f.Groups = slices.Insert(f.Groups, at, group)
+		return nil
+	})
 }
 
 // ReadProjects は、データのフォルダ data に登録したものを返す。まだファイルが無ければ空。
 // 中身におかしい所があれば、まとめてエラーで返す。フォルダが見つからないのは、おかしいことにしない(Load が App.Missing にする)。
 func ReadProjects(data string) ([]Project, error) {
+	f, err := readProjects(data)
+	return f.Projects, err
+}
+
+// readProjects は ReadProjects と同じで、グループの並び順も返す。
+func readProjects(data string) (projectsFile, error) {
+	none := projectsFile{Version: projectsVersion}
 	file := filepath.Join(data, ProjectsFile)
 	b, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return none, nil
 	}
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	var f projectsFile
 	if err := json.Unmarshal([]byte(strings.TrimPrefix(string(b), "\ufeff")), &f); err != nil {
-		return nil, fmt.Errorf(lang.T("%s を読めません: %w", "Could not read %s: %w"), file, err)
+		return none, fmt.Errorf(lang.T("%s を読めません: %w", "Could not read %s: %w"), file, err)
 	}
 	if f.Version != projectsVersion {
-		return nil, fmt.Errorf(lang.T("%s は、この Habu では読めない版です(%d)", "%s uses a version this Habu cannot read (%d)"), file, f.Version)
+		return none, fmt.Errorf(lang.T("%s は、この Habu では読めない版です(%d)", "%s uses a version this Habu cannot read (%d)"), file, f.Version)
 	}
 	var errs []error
 	for i := range f.Projects {
@@ -78,9 +135,9 @@ func ReadProjects(data string) ([]Project, error) {
 		f.Projects[i] = p
 	}
 	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
+		return none, errors.Join(errs...)
 	}
-	return f.Projects, nil
+	return f, nil
 }
 
 // clean は前後の空白などを除いて、登録できる形にする。できなければエラー。
@@ -196,6 +253,10 @@ func notFound(id string) error {
 	return fmt.Errorf(lang.T("「%s」は登録されていません。ほかで書き換えられたようなので、調べ直してください", "“%s” is not in the list. It may have been changed elsewhere, so refresh and try again"), id)
 }
 
+func noGroup(group string) error {
+	return fmt.Errorf(lang.T("グループ「%s」はありません。ほかで書き換えられたようなので、調べ直してください", "There is no group “%s”. It may have been changed elsewhere, so refresh and try again"), group)
+}
+
 func noFolder(dir string) error {
 	return fmt.Errorf(lang.T("フォルダが見つかりません: %s", "Folder not found: %s"), dir)
 }
@@ -224,22 +285,31 @@ func isDir(dir string) bool {
 }
 
 func editProjects(data string, edit func([]Project) ([]Project, error)) error {
-	ps, err := ReadProjects(data) // おかしい所があるまま書くと、読めなかったものが消える。書かずに止める
+	return editFile(data, func(f *projectsFile) (err error) {
+		f.Projects, err = edit(f.Projects)
+		return err
+	})
+}
+
+func editFile(data string, edit func(*projectsFile) error) error {
+	f, err := readProjects(data) // おかしい所があるまま書くと、読めなかったものが消える。書かずに止める
 	if err != nil {
 		return err
 	}
-	if ps, err = edit(ps); err != nil {
+	f.Groups = groupOrder(f.Groups, f.Projects) // アプリが減ったり動いたりしても、グループの順が変わらないように、先に決める
+	if err := edit(&f); err != nil {
 		return err
 	}
-	return writeProjects(data, ps)
+	f.Groups = groupOrder(f.Groups, f.Projects)
+	return writeProjects(data, f)
 }
 
 // writeProjects は projects.json を書く。前の中身は projects.json.bak に1つだけ残す。
-func writeProjects(data string, ps []Project) error {
-	if ps == nil {
-		ps = []Project{}
+func writeProjects(data string, f projectsFile) error {
+	if f.Projects == nil {
+		f.Projects = []Project{}
 	}
-	b, err := json.MarshalIndent(projectsFile{projectsVersion, ps}, "", "  ")
+	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}

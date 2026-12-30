@@ -102,17 +102,17 @@ func DefaultData() (string, error) {
 // projects.json におかしい所が1つでもあればエラーにする(読めたものだけ返すと、そのアプリが消えたように見えるため)。
 // フォルダが見つからないアプリは Missing にして返す。
 func Load(data string) ([]*App, error) {
-	projects, err := ReadProjects(data)
+	f, err := readProjects(data)
 	if err != nil {
 		return nil, err
 	}
 
 	catOrder := map[string]int{}
+	for i, g := range groupOrder(f.Groups, f.Projects) {
+		catOrder[g] = i
+	}
 	var apps []*App
-	for _, p := range projects {
-		if _, ok := catOrder[p.Cat]; !ok {
-			catOrder[p.Cat] = len(catOrder)
-		}
+	for _, p := range f.Projects {
 		apps = append(apps, &App{Cat: p.Cat, Name: p.ID(), Dir: p.Dir, Missing: !isDir(p.Dir),
 			State: p.State, Summary: p.Summary, Release: p.Release, Memo: p.Memo, Favorite: p.Favorite})
 	}

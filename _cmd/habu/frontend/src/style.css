@@ -107,6 +107,11 @@ nav .app { scroll-margin: 32px 0 4px; }
 nav .groups button:focus-visible { outline-offset: -2px; } /* 外に出すと、上に残る見出しや欄の端に隠れて、枠が欠ける */
 nav .group svg { flex: none; fill: none; stroke: var(--sub); stroke-width: 1.5; }
 nav .group svg.open { transform: rotate(90deg); }
+nav .group.dragging { background: var(--hover); color: var(--sub); cursor: grabbing; }
+/* ドラッグしているグループが入る所の線 */
+nav .drop, nav .drop-last { position: relative; }
+nav .drop::before, nav .drop-last::after { content: ""; position: absolute; inset: -5px 0 auto; z-index: 2; height: 2px; border-radius: 1px; background: var(--push); }
+nav .drop-last::after { inset: auto 0 -5px; }
 nav .group .count, nav .group .marks { margin-left: auto; font-size: 12px; }
 nav .members { margin-left: 12px; border-left: 1px solid var(--line); padding-left: 14px; }
 nav .favorites { margin-bottom: 4px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }

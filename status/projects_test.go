@@ -201,3 +201,73 @@ func TestLoadMissing(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// 並び替えたグループの順が、アプリを外しても、別のグループへ移しても、名前を変えても崩れないこと
+func TestMoveGroup(t *testing.T) {
+	base, data := t.TempDir(), t.TempDir()
+	dirs(t, base, "a", "b", "c", "c2", "d")
+	p := func(cat, name string) Project {
+		return Project{Cat: cat, Name: name, Dir: filepath.Join(base, name), State: "保守"}
+	}
+	check := func(what, want string) {
+		t.Helper()
+		apps, err := Load(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, a := range apps {
+			if !slices.Contains(got, a.Cat) {
+				got = append(got, a.Cat)
+			}
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s: %s(%s のはず)", what, s, want)
+		}
+	}
+	do := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add := func(ps ...Project) { t.Helper(); _, err := AddProjects(data, ps); do(err) }
+	edit := func(from, to Project) { t.Helper(); _, err := EditProject(data, from.ID(), from.Dir, to); do(err) }
+
+	// 順を書いていない、前からあるファイル
+	q := func(p Project) string {
+		return `{"category":"` + p.Cat + `","name":"` + p.Name + `","dir":"` + strings.ReplaceAll(p.Dir, `\`, `\\`) + `"}`
+	}
+	write(t, filepath.Join(data, ProjectsFile), `{"version":1,"projects":[`+q(p("A", "a"))+","+q(p("B", "b"))+","+q(p("C", "c"))+","+q(p("A", "c2"))+`]}`)
+	check("順が無いファイル", "A B C")
+	do(RemoveProject(data, "A/a", filepath.Join(base, "a")))
+	check("初めの A を外しても、残りの A は上のまま", "A B C")
+
+	do(MoveGroup(data, "C", "A"))
+	check("上へ", "C A B")
+	do(MoveGroup(data, "C", "B"))
+	check("下へ", "A C B")
+	do(MoveGroup(data, "A", ""))
+	check("一番下へ", "C B A")
+	do(MoveGroup(data, "B", "B"))
+	check("同じ所", "C B A")
+
+	add(p("D", "d"))
+	check("新しいグループは一番下", "C B A D")
+	edit(p("C", "c"), p("D", "c"))
+	check("C の最後のアプリを移す", "B A D")
+	edit(p("D", "c"), p("C", "c"))
+	check("戻すと、元の所に出る", "C B A D")
+	edit(p("B", "b"), p("b", "b"))
+	check("大文字小文字だけを変える", "C b A D")
+
+	before := read(t, filepath.Join(data, ProjectsFile))
+	for _, x := range [][2]string{{"X", "A"}, {"A", "X"}, {"", "A"}, {"", ""}, {"B", ""}} {
+		if err := MoveGroup(data, x[0], x[1]); err == nil {
+			t.Errorf("無いグループを動かせた: %q", x)
+		}
+	}
+	if read(t, filepath.Join(data, ProjectsFile)) != before {
+		t.Error("断ったのに書き換えた")
+	}
+}

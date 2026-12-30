@@ -47,6 +47,13 @@ export function Commit(app: string, hash: string): $CancellablePromise<status$0.
 }
 
 /**
+ * CommitTodo は app の TODO.md の1つだけをコミットし、app を調べ直す。ほかの変更はそのままで、push はしない。
+ */
+export function CommitTodo(app: string, file: string): $CancellablePromise<$models.TodoCommitted | null> {
+    return $Call.ByID(4115335723, app, file);
+}
+
+/**
  * CreateTodo は、TODO.md の無い app に、課題が1つ入った TODO.md を作り、git add する。
  */
 export function CreateTodo(app: string, text: status$0.TodoText): $CancellablePromise<$models.TodoEdited | null> {
@@ -114,6 +121,13 @@ export function FinishTodo(app: string, file: string, ref: status$0.TodoRef): $C
  */
 export function Inspect(dir: string): $CancellablePromise<status$0.Folder | null> {
     return $Call.ByID(3108232322, dir);
+}
+
+/**
+ * MoveGroup は、グループ group を before のすぐ上に動かし(before が空なら一番下)、前に調べた結果も並べ直して返す。
+ */
+export function MoveGroup(group: string, before: string): $CancellablePromise<status$0.Report | null> {
+    return $Call.ByID(4077761090, group, before);
 }
 
 /**

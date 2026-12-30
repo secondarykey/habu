@@ -170,6 +170,15 @@ export default function App({ first, failure }: { first: State | null; failure: 
       setNotice(message(e));
     }
   };
+  const moveGroup = async (group: string, before: string) => {
+    try {
+      const r = await api.MoveGroup(group, before);
+      again.current = true; // 調べている途中のものは、前の順で並んでいる
+      if (r) setReport(r);
+    } catch (e) {
+      setNotice(message(e));
+    }
+  };
   const undoTodo = async (id: number) => {
     setUndo(null);
     try {
@@ -264,7 +273,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
       <div className="body" inert={covered}>
         {report && (
           <>
-            <Sidebar apps={apps} selected={app ? selected : ""} onSelect={select} onRegister={register} />
+            <Sidebar apps={apps} selected={app ? selected : ""} onSelect={select} onMoveGroup={moveGroup} onRegister={register} />
             <Split />
           </>
         )}

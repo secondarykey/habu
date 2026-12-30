@@ -12,5 +12,6 @@ export type {
     Opener,
     Settings,
     State,
+    TodoCommitted,
     TodoEdited
 } from "./models.js";

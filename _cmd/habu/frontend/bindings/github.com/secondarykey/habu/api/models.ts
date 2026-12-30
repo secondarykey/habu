@@ -78,6 +78,11 @@ export interface Settings {
      * フォルダを開くボタン。ファイルでは、はじめの並びのままなら null
      */
     "openers": Opener[] | null;
+
+    /**
+     * TODO.md をコミットするときのメッセージ。空なら、言語ごとに決まった文
+     */
+    "commitMessage": string;
 }
 
 /**
@@ -106,6 +111,21 @@ export interface State {
      * 前に調べた結果。無ければ null
      */
     "report": status$0.Report | null;
+}
+
+/**
+ * TodoCommitted は CommitTodo の結果。
+ */
+export interface TodoCommitted {
+    /**
+     * 調べ直した状態
+     */
+    "app": status$0.AppStatus | null;
+
+    /**
+     * 作ったコミット
+     */
+    "hash": string;
 }
 
 /**
