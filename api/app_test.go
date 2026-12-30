@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/secondarykey/habu/lang"
 	"github.com/secondarykey/habu/status"
@@ -656,4 +657,43 @@ func TestSettings(t *testing.T) {
 
 	write(t, filepath.Join(data, SettingsFile), "{")
 	want(open("en"), Settings{System, System, def, ""}, "en", "Terminal")
+}
+
+// 取得の途中でもう一度頼んで、どちらも失敗しても、前に取得した記録が残ること
+func TestFetchTogether(t *testing.T) {
+	data := newData(t)
+	base := filepath.Dir(data)
+	foo, origin := filepath.Join(base, "tools", "foo"), filepath.Join(base, "origin.git")
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", foo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "--bare", "-b", "main", origin)
+	git("init", "-q", "-b", "main")
+	git("commit", "--allow-empty", "-qm", "1")
+	git("remote", "add", "origin", origin)
+	git("push", "-q", "origin", "main")
+	a := newApp(t, t.TempDir(), data, nil)
+	if _, err := a.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.FetchQuiet("Tools/foo"); err != nil {
+		t.Fatal(err)
+	}
+	git("config", "remote.origin.uploadpack", "sleep 1; false")
+	errs := make(chan error)
+	for range 2 {
+		go func() { errs <- a.FetchQuiet("Tools/foo") }()
+		time.Sleep(500 * time.Millisecond) // 1つ目が始まってから
+	}
+	for range 2 {
+		if err := <-errs; err == nil {
+			t.Error("取得できたことになっている")
+		}
+	}
+	if d, err := a.Update("Tools/foo", status.PartOrigin); err != nil || d.App.Git.FetchedAt == nil {
+		t.Errorf("取得した記録が無くなった: %v", err)
+	}
 }

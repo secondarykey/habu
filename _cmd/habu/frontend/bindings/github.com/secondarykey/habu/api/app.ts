@@ -103,7 +103,7 @@ export function Fetch(app: string): $CancellablePromise<void> {
 }
 
 /**
- * FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
+ * FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さない。まとめて取得するときと、「ブランチ」を開いたときに使う。
  */
 export function FetchQuiet(app: string): $CancellablePromise<void> {
     return $Call.ByID(3738436454, app);

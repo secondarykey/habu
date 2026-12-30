@@ -57,6 +57,8 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<Part[]>([]); // 調べ直している欄
+  const [fetchError, setFetchError] = useState<{ text: string; at: number } | null>(null); // origin から取得できなかった理由
+  const [graphError, setGraphError] = useState(""); // グラフを調べ直せなかった理由。前のグラフを出したままにしている
   const [picked, setPicked] = useState("");
   const pickedNow = useRef("");
   const [editing, setEditing] = useState(false); // 登録を変更している
@@ -102,28 +104,42 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     };
   }, []);
 
-  // 1つの欄だけを調べ直す。origin との差は、origin から取得してから
-  const update = async (part: Part) => {
+  // 1つの欄だけを調べ直す。origin との差は、origin から取得してから。quiet なら、取得のときに名前やパスワードを聞かない
+  const update = async (part: Part, quiet = false) => {
     setUpdating((p) => [...p, part]);
     try {
       if (part === Part.PartOrigin && app.git?.remote) {
-        // 取得できなくても、手元で変わった分は出す
-        await api.Fetch(app.name).catch((e) => shown.current && onNotice(message(e)));
+        try {
+          await (quiet ? api.FetchQuiet(app.name) : api.Fetch(app.name));
+          setFetchError(null);
+        } catch (e) {
+          // 取得できなくても、手元で変わった分は出す
+          setFetchError({ text: message(e), at: Date.now() });
+          if (!quiet && shown.current) onNotice(message(e));
+        }
       }
       if (!shown.current) return;
       const d = await api.Update(app.name, part);
       if (!d || !shown.current) return;
       setDetail((old) => (old ? { ...old, app: d.app, work: d.work ?? old.work, graph: d.graph ?? old.graph, ...(d.push && { push: d.push, pushes: d.pushes }) } : old));
       if (d.work || d.push) setVersion((v) => v + 1);
+      if (d.graph) setGraphError("");
       if (d.app) onApp(d.app);
     } catch (e) {
+      if (part === Part.PartOrigin || part === Part.PartGraph) setGraphError(message(e));
       if (shown.current) onNotice(message(e));
     } finally {
       setUpdating((p) => p.filter((x) => x !== part));
     }
   };
+  // 開いたときに出ているものを最新だと思うので、開くたびに origin から取得して調べ直す
+  const openBranches = (open: boolean) => {
+    setComparing(open);
+    if (open && app.git && !updating.includes(Part.PartOrigin)) update(Part.PartOrigin, true);
+  };
+  // 取得には時間がかかるので、まだグラフが無ければ、手元で分かる分を先に出す
   useEffect(() => {
-    if (comparing && detail && !graph && app.git) update(Part.PartGraph);
+    if (comparing && detail && !graph && app.git && (app.git.remote || !updating.includes(Part.PartOrigin))) update(Part.PartGraph);
   }, [comparing, detail, graph]);
   const seenEdits = useRef(todoEdits);
   useEffect(() => {
@@ -135,6 +151,9 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     <button className={"update" + (updating.includes(part) ? " busy" : "")} onClick={() => update(part)} disabled={loading || updating.includes(part)} aria-label={hint} title={hint}>{UPDATE_ICON}</button>
   );
   const fetching = updating.includes(Part.PartOrigin) && !!app.git?.remote;
+  const unfetched = fetchError && !(Date.parse(app.git?.fetchedAt ?? "") > fetchError.at) ? fetchError.text : ""; // あとでほかから取得できていれば、もう出さない
+  const renewing = loading || updating.includes(Part.PartOrigin); // 「ブランチ」の、グラフのほかも調べ直している
+  const redrawing = renewing || updating.includes(Part.PartGraph);
 
   const pick = (hash: string) => {
     const next = hash === picked ? "" : hash;
@@ -258,7 +277,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
         {g && (
           <Fold
             title={t.originTitle}
-            onOpen={setComparing}
+            onOpen={openBranches}
             summary={<>
               <span className="strong">{originText(app)}</span>
               {!comparing && others > 0 && <span>{t.branchesN(others)}</span>}
@@ -268,7 +287,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
             </>}
             action={
               <div className="fetch">
-                {g.remote && <span className={oldFetch && !fetching ? "dirty" : ""}>{fetching ? t.fetching : g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>}
+                {g.remote && <span className={(oldFetch || unfetched) && !fetching ? "dirty" : ""}>{fetching ? t.fetching : unfetched ? t.fetchFailed(when(g.fetchedAt)) : g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>}
                 {updateButton(Part.PartOrigin, g.remote ? t.updateOrigin : t.updateGraph)}
               </div>
             }
@@ -279,6 +298,18 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
                 {(r.push ?? []).map((u) => <div key={u}>{r.name}(push): {u}</div>)}
               </div>
             ))}
+            {unfetched && !fetching && (
+              <div className="unfresh" role="alert">
+                <span>{unfetched}</span>
+                <button className="link" onClick={() => update(Part.PartOrigin)} disabled={loading} title={t.updateOrigin}>{t.retry}</button>
+              </div>
+            )}
+            {graphError && !redrawing && (
+              <div className="unfresh" role="alert">
+                <strong>{t.graphFailed}</strong>
+                <span>{graphError}</span>
+              </div>
+            )}
             {!graph && (loading || updating.includes(Part.PartGraph)) && g.lastCommit && (
               <div className="loading" role="status" style={{ height: guessHeight(app) }}>
                 <i className="spinner" />
@@ -286,12 +317,13 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
               </div>
             )}
             {graph && (graph.lanes ?? []).length > 0 && (
-              <div className="drawn" ref={drawn}>
+              <div className={"drawn" + (redrawing || graphError ? " old" : "")} ref={drawn}>
                 <Graph data={graph} merged={merged(app)} picked={picked} remote={!!g.remote} onPick={pick} />
+                {redrawing && <div className="redrawing" role="status"><i className="spinner" />{fetching ? t.fetching : t.scanning}</div>}
               </div>
             )}
             {g.lastCommit && (
-              <div className="last-commit">
+              <div className={"last-commit" + (renewing ? " old" : "")}>
                 <span className="mono">{g.lastCommit.hash}</span>
                 <span>{when(g.lastCommit.time)}</span>
                 <span className="text" title={g.lastCommit.subject}>{g.lastCommit.subject}</span>
@@ -311,7 +343,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
               </section>
             )}
             {(others > 0 || trees.length > 0 || deleted.length > 0) && (
-              <div className="branches">
+              <div className={"branches" + (renewing ? " old" : "")}>
                 <div className="halves">
                   <Fold
                     title={t.branchesTitle}

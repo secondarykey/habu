@@ -50,6 +50,7 @@ type App struct {
 	edit sync.Mutex // 登録や設定を同時に2つ書き換えない
 
 	details sync.Map // フォルダごとの *sync.Mutex。同じアプリを同時に2つ調べない
+	fetches sync.Map // フォルダごとの *sync.Mutex。同じアプリを同時に2つ取得しない(取得した記録の FETCH_HEAD を、互いに消してしまう)
 
 	icons sync.Map // 取り出したアイコン。Opener の ID と Program から、画像のデータ URL
 
@@ -525,15 +526,21 @@ func (a *App) Update(app string, part status.Part) (*status.Detail, error) {
 	})
 }
 
+// lock は locks の dir の鍵を掛け、外す関数を返す。
+func lock(locks *sync.Map, dir string) func() {
+	one, _ := locks.LoadOrStore(dir, &sync.Mutex{})
+	mu := one.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
 func (a *App) detail(app string, scan func(s *status.AppStatus, dirs []string) (*status.Detail, error)) (*status.Detail, error) {
 	s, err := a.find(app)
 	if err != nil {
 		return nil, err
 	}
 	// 同じアプリの欄を続けて調べ直したときに、前の欄の結果をもとにする
-	one, _ := a.details.LoadOrStore(s.Dir, &sync.Mutex{})
-	one.(*sync.Mutex).Lock()
-	defer one.(*sync.Mutex).Unlock()
+	defer lock(&a.details, s.Dir)()
 	if s, err = a.find(app); err != nil {
 		return nil, err
 	}
@@ -567,15 +574,17 @@ func (a *App) Fetch(app string) error {
 	if err != nil {
 		return err
 	}
+	defer lock(&a.fetches, s.Dir)()
 	return status.Fetch(s.Dir)
 }
 
-// FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さない。まとめて取得するときに使い、終わったら Refresh で調べ直す。
+// FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さない。まとめて取得するときと、「ブランチ」を開いたときに使う。
 func (a *App) FetchQuiet(app string) error {
 	s, err := a.find(app)
 	if err != nil {
 		return err
 	}
+	defer lock(&a.fetches, s.Dir)()
 	return status.FetchQuiet(s.Dir)
 }
 

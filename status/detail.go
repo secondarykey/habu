@@ -408,7 +408,7 @@ func newFileDiff(file string) (*Diff, error) {
 func Fetch(dir string) error { return fetch(dir) }
 
 // FetchQuiet は Fetch と同じだが、名前やパスワードを聞く画面を出さず、要るなら失敗させる。
-// まとめて取得するときに、画面がいくつも出ないようにするため。
+// まとめて取得するときに画面がいくつも出たり、「ブランチ」を開いただけで聞かれたりしないようにするため。
 func FetchQuiet(dir string) error {
 	return fetch(dir,
 		"GCM_INTERACTIVE=never",     // Git Credential Manager(Windows の Git に付いてくるもの)

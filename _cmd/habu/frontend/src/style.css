@@ -261,7 +261,14 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .last-commit span { flex: none; color: var(--sub); }
 .last-commit .text { flex: 0 1 auto; color: var(--text); }
 
-.drawn { display: flow-root; }
+.drawn { display: flow-root; position: relative; }
+/* 調べ直すまでの、前の内容。最新に見えないように薄くする。すぐ終わるときにちらつかないよう、少し待ってから */
+.old:not(.drawn), .drawn > * { transition: opacity .15s; }
+.old:not(.drawn), .drawn.old > :not(.redrawing) { opacity: .35; transition-delay: .15s; }
+.redrawing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; pointer-events: none; animation: appear .15s .15s backwards; }
+.redrawing .spinner { width: 20px; height: 20px; }
+@keyframes appear { from { opacity: 0; } }
+.unfresh { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; border-left: 3px solid var(--dirty); padding-left: 12px; font-size: 13px; overflow-wrap: anywhere; }
 .graph { display: flex; }
 .graph .lanes { flex: none; width: 190px; position: relative; font-size: 12px; line-height: 18px; }
 .graph .lanes > div { position: absolute; left: 0; right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
