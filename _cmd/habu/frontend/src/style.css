@@ -483,6 +483,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .settings, .confirm { max-width: 460px; gap: 16px; }
 .confirm h2 { font-size: 15px; }
 .confirm p + p { margin-top: 6px; }
+.confirm .quote { max-height: 40vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); padding: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .confirm .buttons { justify-content: flex-end; }
 .settings .heading { margin: 0; }
 .settings fieldset { margin: 0; border: 0; padding: 0; }
