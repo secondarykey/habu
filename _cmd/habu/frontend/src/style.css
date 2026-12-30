@@ -259,6 +259,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .fetch { display: flex; align-self: center; gap: 10px; align-items: center; }
 /* 欄ごとの更新ボタン。どの欄でも右の端に置く */
 .update { display: grid; place-items: center; align-self: center; width: 26px; height: 24px; margin-left: auto; border: 1px solid var(--edge); border-radius: 5px; }
+.update.commit-todo { flex: none; margin-left: 0; }
 .update:is(:hover:enabled, [aria-expanded="true"]) { background: var(--hover); }
 .update svg { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .update.busy svg { animation: turn 1s linear infinite; }
@@ -341,20 +342,25 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .columns .heading.closed { margin-bottom: 0; }
 /* 開け閉めする見出し。印は左の余白に出し、ほかの見出しと文字の左をそろえる */
 .folding { flex: 1; min-width: 0; }
-.folding, .folding button { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
-.folding button { position: relative; flex: 1; margin-left: -16px; padding-left: 16px; border-radius: 4px; text-align: left; font: inherit; }
-.folding button:hover { background: var(--hover); }
+.folding, .folding .toggle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.folding .toggle { position: relative; flex: 1; margin-left: -16px; padding-left: 16px; border-radius: 4px; text-align: left; font: inherit; }
+.folding .toggle:hover { background: var(--hover); }
 .folding .name { font-size: 16px; color: var(--text); }
 .folding .name.dirty { color: var(--dirty); }
 .folding .name.push { color: var(--push); }
 .folding span:not(.name) { font-weight: 400; }
-.folding.line, .folding.line button { flex-wrap: nowrap; overflow: visible; } /* 左の外に出す印が .line で隠れないように */
-.folding.line button { min-width: 0; }
+.folding.line, .folding.line .toggle { flex-wrap: nowrap; overflow: visible; } /* 左の外に出す印が .line で隠れないように */
+.folding.line .toggle { min-width: 0; }
 .folding.line span { flex: none; white-space: nowrap; }
 .folding.line .text { flex: 0 1 auto; }
 .heading .folding .path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; font-family: var(--mono); font-size: 12px; }
-.folding svg { position: absolute; left: 2px; top: 8px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
-.folding svg.open { transform: rotate(90deg); }
+/* 名前のすぐ横にボタンがあるもの。ボタンのほかは、どこを押しても開け閉めする */
+.folding.named { position: relative; margin-left: -16px; padding-left: 16px; border-radius: 4px; }
+.folding.named:has(> .toggle:hover, > .rest:hover) { background: var(--hover); }
+.folding.named .toggle { position: static; flex: none; margin: 0; padding: 0; background: none; }
+.folding.named .rest { display: flex; flex: 1; align-items: baseline; gap: 2px 12px; min-width: 0; cursor: default; }
+.folding .toggle svg { position: absolute; left: 2px; top: 8px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
+.folding .toggle svg.open { transform: rotate(90deg); }
 /* README などの Markdown */
 .doc { max-width: 860px; margin: 0 auto; padding-top: 12px; scroll-margin-top: 40px; }
 /* 読むだけのウィンドウ */

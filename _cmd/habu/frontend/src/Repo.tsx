@@ -478,8 +478,9 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
               title="TODO.md"
               path={todos.length > 1 || noTodo ? folderOf(app, f) || titleOf(app.name) : ""}
               opened
+              beside={<CommitTodo app={app} todo={f} on={on} onDone={load} />}
               summary={<>{!f.free && <span>{t.left(f.items?.length ?? 0)}</span>}{(f.free || listless(f)) && <span className="dirty">{t.free}</span>}</>}
-              action={<span className="buttons"><CommitTodo app={app} todo={f} on={on} onDone={load} /><OpenDoc app={app.name} path={todoPath(app, f)} onNotice={onNotice} />{updateButton(Part.PartTodos, t.updateTodos)}</span>}
+              action={<span className="buttons"><OpenDoc app={app.name} path={todoPath(app, f)} onNotice={onNotice} />{updateButton(Part.PartTodos, t.updateTodos)}</span>}
             >
               {(f.free || listless(f)) && <p className="none">{t.freeHint}</p>}
               {!f.free && <TodoList app={app} todo={f} items={sorted(f.items ?? [])} on={on} />}

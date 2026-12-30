@@ -94,7 +94,8 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
               <li key={todo.file}>
                 <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
                 <Sub app={app} todo={todo} />
-                <span className="end buttons"><CommitTodo app={app} todo={todo} on={on} /><OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={onNotice} /></span>
+                <CommitTodo app={app} todo={todo} on={on} />
+                <span className="end"><OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={onNotice} /></span>
               </li>
             ))}
           </ul>
@@ -121,11 +122,11 @@ function TodoFile({ app, todo, items, all, words, on, onSelect }: FileProps) {
       <div className="heading">
         <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
         <Sub app={app} todo={todo} />
+        <CommitTodo app={app} todo={todo} on={on} />
         <span>{t.items(items.length)}{!usual(app.state) && ` · ${app.state}`}</span>
         {listless(todo) && <span className="dirty" title={t.freeHint}>{t.free}</span>}
         <span className="end buttons">
           {editable(todo) && <button className="button tiny" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t.todoAdd}</button>}
-          <CommitTodo app={app} todo={todo} on={on} />
           <OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={on.onNotice} />
         </span>
       </div>

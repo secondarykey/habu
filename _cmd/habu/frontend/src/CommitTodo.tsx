@@ -13,7 +13,7 @@ type Props = {
   onDone?: () => void; // コミットしたあとで、ほかにも調べ直すもの
 };
 
-/** TODO.md だけをコミットするボタン。コミットしていない変更があるときだけ出す */
+/** TODO.md だけをコミットするボタン。コミットしていない変更があるときだけ出す。開く・更新とは重さが違うので、離して名前の横に置く */
 export default function CommitTodo({ app, todo, on, onDone }: Props) {
   const [busy, setBusy] = useState(false);
   if (!busy && !uncommittedTodo(app, todo)) return null;
@@ -32,5 +32,5 @@ export default function CommitTodo({ app, todo, on, onDone }: Props) {
       setBusy(false);
     }
   };
-  return <button className="update" onClick={commit} disabled={busy} aria-label={t.todoCommit(path)} title={t.todoCommit(path)}>{COMMIT_ICON}</button>;
+  return <button className="update commit-todo" onClick={commit} disabled={busy} aria-label={t.todoCommit(path)} title={t.todoCommit(path)}>{COMMIT_ICON}</button>;
 }
