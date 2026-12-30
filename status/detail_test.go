@@ -211,6 +211,41 @@ func TestGraphTags(t *testing.T) {
 		"merged hotfix 0<0.2 0>0.3: h1{v3}")
 }
 
+// 新しいほうから3つのタグは、離れていても必ず出ること。それより古いものも、点になっていれば名前が出ること
+func TestGraphNewestTags(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 9, "tag", "v1")
+	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
+	for i, v := range []string{"v2", "v3", "v4"} { // PR をマージした main のコミットにタグを付け、features には取り込まない
+		commits(t, dir, "f"+v)
+		gitAt(t, dir, 1, "switch", "-q", "main")
+		gitAt(t, dir, 7-i, "merge", "-q", "--no-ff", "-m", "PR "+v, "features")
+		if v == "v3" { // 注釈付きのタグ
+			gitAt(t, dir, 7-i, "tag", "-a", "-m", v, v)
+		} else {
+			gitAt(t, dir, 7-i, "tag", v)
+		}
+		gitAt(t, dir, 1, "switch", "-q", "features")
+	}
+	gitAt(t, dir, 1, "push", "-q", "origin", "main", "features")
+	wantGraph(t, detail(t, dir),
+		"origin origin/main 0<1.2 1<1.3 2<1.4: PR v2{v2} PR v3{v3} PR v4{origin/main main v4}",
+		"head features: m2 m3{v1} fv2 fv3 fv4{origin/features}")
+
+	// 1本の線の上で離れているもの
+	dir = newRepo(t)
+	for i, v := range []string{"v1", "v2", "v3", "v4"} {
+		for k := range 5 {
+			gitAt(t, dir, 9-i, "commit", "-q", "--allow-empty", "-m", fmt.Sprint(v, "-", k))
+		}
+		gitAt(t, dir, 9-i, "tag", v)
+	}
+	commits(t, dir, "a", "b", "c", "d", "e")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	wantGraph(t, detail(t, dir),
+		"origin origin/main: v2-4{v2} [+4] v3-4{v3} [+4] v4-4{v4} a b c d e{main origin/main}")
+}
+
 // 取り込み済みのブランチが、点の名前か、取り込んだ所までの線で出ること
 func TestGraphMerged(t *testing.T) {
 	dir := newRepo(t)

@@ -1,7 +1,7 @@
 package status
 
 // コミットのグラフ。今のブランチと origin の既定のブランチ(main)をもとにして、そこから分かれているブランチと、origin との境目が分かる分だけを出す。
-// origin の既定のブランチ(main)と一番新しいタグは、どこにあるかを見失わないように、マージで取り込んだあとも線を残す。
+// origin の既定のブランチ(main)と新しいタグ(graphTags 個)は、どこにあるかを見失わないように、マージで取り込んだあとも線を残す。
 //
 // 1本の線は、そのブランチの最初の親をたどったもの(マージで取り込んだコミットは、マージの点の Commits に数える)。
 // 名前の付いた点・分かれ目・origin との境目・新しい数個だけを点にし、残りは Fold の数にまとめる。
@@ -20,6 +20,7 @@ const (
 	graphBranch = 3 // ほかのブランチの、同じ数
 	graphLanes  = 6 // 今のブランチのほかに出す線の数。超えた分は Graph.More
 	graphMin    = 5 // origin との差が無くても、これだけは前のコミットを出す
+	graphTags   = 3 // 新しいほうから必ず出すタグの数。前の版からどこまで進んだかが分かるようにする
 	graphMerged = 6 // 取り込み済みのブランチを、新しいほうから何本まで出すか。残りは一覧(GitStatus.Merged)だけに出す
 )
 
@@ -106,7 +107,19 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, tag := range []string{onLine, newest} {
+	// 今のブランチか origin の既定のブランチに入っている、新しいタグ
+	from := []string{"--merged", tip}
+	if base != "" {
+		from = append(from, "--merged", "refs/remotes/"+base)
+	}
+	tags, err := newestTags(dir, graphTags, from...)
+	if err != nil {
+		return nil, err
+	}
+	if newest != "" && !slices.Contains(tags, newest) {
+		tags = append(tags, newest)
+	}
+	for _, tag := range append([]string{onLine}, tags...) {
 		if err := addTag(dir, tag, refs); err != nil {
 			return nil, err
 		}
@@ -171,8 +184,15 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			}
 		}
 	}
-	if newest != "" {
-		if err := ask(newest, "tagged", "refs/tags/"+newest, false); err != nil {
+	for _, tag := range tags {
+		h, err := commitOf(dir, "refs/tags/"+tag)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(merged, func(m MergedBranch) bool { return m.tip == h }) {
+			continue // 取り込み済みのブランチの線に、名前として出る
+		}
+		if err := ask(tag, "tagged", "refs/tags/"+tag, false); err != nil {
 			return nil, err
 		}
 	}
@@ -201,7 +221,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	// 取り込んでいないブランチにだけあるタグの、一番新しいもの
 	for _, w := range slices.Clone(wants) {
-		if _, merged := rel.into[w.head]; merged {
+		if _, merged := rel.into[w.head]; merged || w.kind == "tagged" {
 			continue
 		}
 		tag, err := newestTag(dir, "--merged", w.head, "--no-merged", tip)
@@ -294,7 +314,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			into = i
 		}
 		if w.name == base {
-			// main は、手元の main と一番新しいタグが線に乗る所まで、取り込んだ分もさかのぼる
+			// main は、手元の main と新しいタグが線に乗る所まで、取り込んだ分もさかのぼる
 			onLine := map[string]bool{}
 			for h := w.head; h != ""; h = rel.first[h] {
 				onLine[h] = true
@@ -423,17 +443,17 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	nodes, where := foldItems(items, keep, refs)
 
 	// 上から main、今のブランチ、ほか。今のブランチから分かれたものは下へ出るので、main の線と重ならない
-	at := 0   // 幹の線の番号
-	from := 0 // 幹の線に入れた点の、nodes での始まり
+	at := 0    // 幹の線の番号
+	begin := 0 // 幹の線に入れた点の、nodes での始まり
 	if tip != "HEAD" {
 		out.Lanes = append(out.Lanes, Lane{Name: base, Kind: "origin", Nodes: nodes, Links: []Link{}})
 	} else {
 		head := Lane{Name: name, Kind: "head", Nodes: nodes, Links: []Link{}}
 		switch {
 		case split > 0:
-			at, from = 1, where[last-split]+1
-			out.Lanes = append(out.Lanes, Lane{Name: base, Kind: "origin", Nodes: nodes[:from:from], Links: []Link{}})
-			head.Nodes, head.Links = nodes[from:], []Link{{Node: 0, Lane: 0, To: from - 1}}
+			at, begin = 1, where[last-split]+1
+			out.Lanes = append(out.Lanes, Lane{Name: base, Kind: "origin", Nodes: nodes[:begin:begin], Links: []Link{}})
+			head.Nodes, head.Links = nodes[begin:], []Link{{Node: 0, Lane: 0, To: begin - 1}}
 		case len(branches) > 0 && branches[0].name == base:
 			at = 1
 			out.Lanes = append(out.Lanes, Lane{}) // 下で入れる
@@ -456,8 +476,8 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			l.Node = places[k][l.Node]
 			if l.Lane >= 0 {
 				l.Lane, l.To = lanes[l.Lane], places[l.Lane][l.To]
-			} else if l.Lane, l.To = at, where[last-l.To]-from; l.To < 0 { // 分ける前の、main の線のほう
-				l.Lane, l.To = 0, l.To+from
+			} else if l.Lane, l.To = at, where[last-l.To]-begin; l.To < 0 { // 分ける前の、main の線のほう
+				l.Lane, l.To = 0, l.To+begin
 			}
 			links[k][i] = l
 		}
@@ -467,6 +487,9 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		} else {
 			out.Lanes = append(out.Lanes, lane)
 		}
+	}
+	if err := nameTags(dir, out.Lanes); err != nil {
+		return nil, err
 	}
 	return out, fillCommits(dir, out.Lanes)
 }
@@ -534,7 +557,7 @@ func relate(dir string, index map[string]int, heads []string) (*relation, error)
 }
 
 // graphRefs は点に付ける名前。コミットの完全なハッシュ → 名前。
-// ブランチの名前は origin との差に関わるものだけにする。タグは addTag で足す。
+// ブランチの名前は origin との差に関わるものだけにする。タグは addTag と nameTags で足す。
 func graphRefs(dir string, g *GitStatus) map[string][]string {
 	out := map[string][]string{}
 	base := defaultBranch(dir)
@@ -556,9 +579,34 @@ func graphRefs(dir string, g *GitStatus) map[string][]string {
 // newestTag は filter に当てはまる、一番新しいタグ。無ければ空。
 // (git describe はコミットの日時をもとに近さを見積もるので、マージの先のタグは選び損ねることがある)
 func newestTag(dir string, filter ...string) (string, error) {
+	tags, err := newestTags(dir, 1, filter...)
+	if len(tags) == 0 {
+		return "", err
+	}
+	return tags[0], err
+}
+
+// newestTags は filter に当てはまるタグを、新しいほうから n 個。同じコミットのタグは1つに数える。
+func newestTags(dir string, n int, filter ...string) (tags []string, err error) {
 	s, err := gitRaw(dir, append([]string{"tag", "--sort=-version:refname", "--sort=-creatordate"}, filter...)...)
-	tag, _, _ := strings.Cut(s, "\n")
-	return strings.TrimSpace(tag), err
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, tag := range strings.Fields(s) {
+		if len(tags) == n {
+			break
+		}
+		h, err := commitOf(dir, "refs/tags/"+tag)
+		if err != nil {
+			return nil, err
+		}
+		if !seen[h] {
+			seen[h] = true
+			tags = append(tags, tag)
+		}
+	}
+	return tags, nil
 }
 
 // addTag は、tag のコミットに付いているタグを全部、refs に入れる。
@@ -573,6 +621,32 @@ func addTag(dir, tag string, refs map[string][]string) error {
 	s, err := gitRaw(dir, "tag", "--points-at", h, "--sort=-version:refname")
 	refs[h] = append(refs[h], strings.Fields(s)...)
 	return err
+}
+
+// nameTags は、点にしたコミットに付いているタグを、全部その点の名前に足す。
+// addTag で選ぶのは、さかのぼる所や線を決めるためのタグだけなので、ほかのタグの点が名前の無いまま残る。
+func nameTags(dir string, lanes []Lane) error {
+	s, err := gitRaw(dir, "for-each-ref", "--sort=-version:refname", "--format=%(objectname) %(*objectname) %(refname:lstrip=2)", "refs/tags")
+	if err != nil {
+		return err
+	}
+	tags := map[string][]string{}
+	for _, l := range strings.Split(s, "\n") {
+		if f := strings.Fields(l); len(f) > 1 { // 注釈付きのタグは、タグ自身とコミットの2つのハッシュが出る
+			tags[f[len(f)-2]] = append(tags[f[len(f)-2]], f[len(f)-1])
+		}
+	}
+	for _, l := range lanes {
+		for i := range l.Nodes {
+			n := &l.Nodes[i]
+			for _, tag := range tags[n.Hash] {
+				if !slices.Contains(n.Refs, tag) {
+					n.Refs = append(slices.Clip(n.Refs), tag)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func commitOf(dir, ref string) (string, error) {
