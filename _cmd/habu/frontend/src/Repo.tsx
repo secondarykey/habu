@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { App as api, type Opener } from "../bindings/github.com/secondarykey/habu/api";
-import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type MergedBranch, type Report } from "../bindings/github.com/secondarykey/habu/status";
+import { Group, Part, type AppStatus, type CommitDetail, type Detail, type File, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
 import Confirm from "./Confirm";
 import Files from "./Files";
@@ -14,7 +14,7 @@ import OpenerIcon, { type Icons } from "./OpenerIcon";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, openerName, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, openerName, splitBranches, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const SHOW = "habu.show"; // 下に出すものを覚えておく。どのプロジェクトでも同じ
 type Show = "both" | "changes" | "todos";
@@ -178,8 +178,8 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const todos = app.todos ?? [];
   const noTodo = !todos.some((f) => f.label === app.name); // すぐ下に TODO.md が無い(中のフォルダにはあるかもしれない)
   const trees = worktrees(app);
-  const branches = unmerged(app);
-  const done = merged(app);
+  const { branches, done } = splitBranches(app);
+  const others = branches.length + done.length;
   const agents = app.agents > AGENTS_MAX ? "danger" : app.agents > AGENTS_WARN ? "dirty" : "";
   const written: [string, ReactNode][] = [
     [t.summary, app.summary],
@@ -251,6 +251,8 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
             onOpen={setComparing}
             summary={<>
               <span className="strong">{originText(app)}</span>
+              {!comparing && others > 0 && <span>{t.branchesN(others)}</span>}
+              {!comparing && trees.length > 0 && <span>worktree {trees.length}</span>}
               {!comparing && loose > 0 && <span className="danger">{t.loose(loose)}</span>}
               {!comparing && changes > 0 && <span className="dirty">{t.treeChanges(changes)}</span>}
             </>}
@@ -275,7 +277,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
             )}
             {graph && (graph.lanes ?? []).length > 0 && (
               <div className="drawn" ref={drawn}>
-                <Graph data={graph} merged={done} picked={picked} remote={!!g.remote} onPick={pick} />
+                <Graph data={graph} merged={merged(app)} picked={picked} remote={!!g.remote} onPick={pick} />
               </div>
             )}
             {g.lastCommit && (
@@ -298,45 +300,47 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
                 <Files key={picked} app={app.name} source={picked} files={commit.files ?? []} version={0} />
               </section>
             )}
-            {(branches.length > 0 || done.length > 0 || trees.length > 0 || deleted.length > 0) && (
+            {(others > 0 || trees.length > 0 || deleted.length > 0) && (
               <div className="branches">
-                <Fold
-                  title={t.branchesTitle}
-                  summary={<>
-                    <span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length), trees.length && `worktree ${trees.length}`].filter((x) => !!x).map(String))}</span>
-                    {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
-                    {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
-                  </>}
-                  action={updateButton(Part.PartBranches, t.updateBranches)}
-                >
-                  <ul className="list">
-                    {branches.map((b) => (
-                      <li key={b.name}>
-                        <span className="mono wrap">{b.name}</span>
-                        <span className="end branch">{t.notMerged(b.commits)}</span>
-                      </li>
-                    ))}
-                    {done.map((m) => (
-                      <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
-                        <span className="mono wrap">{m.name}</span>
-                        <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : m.worktree && !m.worktreeMissing ? t.inUse : t.check}</span>
-                        {m.safe && <button className="button tiny" onClick={() => setAsking(m)} disabled={!!deleting} aria-label={t.branchDeleteOf(m.name)}>{t.branchDelete}</button>}
-                        <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
-                      </li>
-                    ))}
-                    {trees.map((w) => (
-                      <li key={w.path} title={w.path}>
-                        <span className="mono wrap">{baseName(w.path)}</span>
-                        <span className="end">
-                          {w.missing && <span className="sub">{t.missing}</span>}
-                          {w.looseCommits > 0 && <span className="danger">{t.loose(w.looseCommits)}</span>}
-                          {w.changes > 0 && <span className="dirty">{t.uncommittedN(w.changes)}</span>}
-                          {!w.missing && !w.looseCommits && !w.changes && <span className="sub">{t.cleanTree}</span>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </Fold>
+                <div className="halves">
+                  <Fold
+                    title={t.branchesTitle}
+                    opened
+                    summary={<span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length)].filter((x) => !!x).map(String)) || t.none}</span>}
+                    action={updateButton(Part.PartBranches, t.updateBranches)}
+                  >
+                    {others > 0 && (
+                      <ul className="list">
+                        {branches.map((b) => (
+                          <li key={b.name} title={b.last.subject}>
+                            <span className="mono wrap">{b.name}</span>
+                            <span className="end branch">{t.notMerged(b.commits)}</span>
+                          </li>
+                        ))}
+                        {done.map((m) => (
+                          <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
+                            <span className="mono wrap">{m.name}</span>
+                            <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : t.check}</span>
+                            {m.safe && <button className="button tiny" onClick={() => setAsking(m)} disabled={!!deleting} aria-label={t.branchDeleteOf(m.name)}>{t.branchDelete}</button>}
+                            <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Fold>
+                  <Fold
+                    title="worktree"
+                    opened
+                    summary={<>
+                      <span>{trees.length ? t.items(trees.length) : t.none}</span>
+                      {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
+                      {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
+                    </>}
+                    action={updateButton(Part.PartBranches, t.updateBranches)}
+                  >
+                    {trees.length > 0 && <ul className="list">{trees.map((w) => <Tree key={w.path} app={app} tree={w} />)}</ul>}
+                  </Fold>
+                </div>
                 <div className="deleted" role="status">{deleted.map((d) => <p key={d.name + d.hash} className="sub wrap">{t.branchDeleted(d.name, d.hash)}</p>)}</div>
               </div>
             )}
@@ -424,4 +428,23 @@ function originText(app: AppStatus): string {
   // 別の名前のブランチとしてだけ push してある
   if (g.ahead) return t.aheadOf(g.upstream, g.ahead) + behind;
   return t.allOnOrigin + behind;
+}
+
+/** worktree 1つと、そこで使っているブランチ */
+function Tree({ app, tree: w }: { app: AppStatus; tree: Worktree }) {
+  const open = unmerged(app).find((b) => b.name === w.branch);
+  const m = merged(app).find((b) => b.name === w.branch);
+  const state = open ? t.notMerged(open.commits) : m && whereMerged({ ...m, worktree: w.missing ? m.worktree : "" }); // 使っている worktree は、この行のもの
+  return (
+    <li className="merged" title={w.path}>
+      <span className="mono wrap">{baseName(w.path)}</span>
+      <span className="end">
+        {w.missing && <span className="sub">{t.missing}</span>}
+        {w.looseCommits > 0 && <span className="danger">{t.loose(w.looseCommits)}</span>}
+        {w.changes > 0 && <span className="dirty">{t.uncommittedN(w.changes)}</span>}
+        {!w.missing && !w.looseCommits && !w.changes && <span className="sub">{t.cleanTree}</span>}
+      </span>
+      {w.branch && <span className="why wrap"><span className="mono">{w.branch}</span> {state && <span className={open ? "branch" : ""}>{state}</span>}</span>}
+    </li>
+  );
 }

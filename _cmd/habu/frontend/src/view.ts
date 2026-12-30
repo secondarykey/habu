@@ -50,6 +50,13 @@ export const todoPath = (a: AppStatus, todo: Todo) => folderOf(a, todo) + baseNa
 
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
+/** 今のブランチのほかの手元のブランチを、worktree で使っているもの(その worktree と一緒に出す)と、残りに分ける */
+export function splitBranches(a: AppStatus) {
+  const used = new Set(worktrees(a).map((w) => w.branch));
+  const free = <T extends { name: string }>(bs: T[]) => bs.filter((b) => !used.has(b.name));
+  return { branches: free(unmerged(a)), done: free(merged(a)) };
+}
+
 /** 取り込み済みのブランチがどこに入っているかと、すぐには消せない理由 */
 export const whereMerged = (m: MergedBranch) =>
   t.list(
