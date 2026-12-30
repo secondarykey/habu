@@ -237,11 +237,15 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     <div className="page">
       <header className="repo-head">
         <div className="title-row">
-          <h1><Name app={app} /></h1>
-          <button className="star" aria-pressed={app.favorite} onClick={star} disabled={starring} aria-label={t.favorites} title={starHint}>{STAR_ICON}</button>
-          {g?.github && <button className="github" onClick={() => onOpen(app.name, "github")} aria-label={t.openGitHub(g.github)} title={t.openGitHub(g.github)}>{GITHUB_ICON}</button>}
-          {app.readme && <span className="beside">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
-          {g?.lastCommit && <span className="beside">{t.news}<button className="update" onClick={() => api.OpenNews(app.name).catch((e) => onNotice(message(e)))} aria-label={t.openNews} title={t.openNews}>{WINDOW_ICON}</button></span>}
+          <div className="named">
+            <h1><Name app={app} /></h1>
+            <button className="star" aria-pressed={app.favorite} onClick={star} disabled={starring} aria-label={t.favorites} title={starHint}>{STAR_ICON}</button>
+            {g?.github && <button className="github" onClick={() => onOpen(app.name, "github")} aria-label={t.openGitHub(g.github)} title={t.openGitHub(g.github)}>{GITHUB_ICON}</button>}
+          </div>
+          <div className="reads">
+            {app.readme && <span className="beside">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
+            {g?.lastCommit && <span className="beside">{t.news}<button className="update" onClick={() => api.OpenNews(app.name).catch((e) => onNotice(message(e)))} aria-label={t.openNews} title={t.openNews}>{WINDOW_ICON}</button></span>}
+          </div>
         </div>
         <div className="buttons">
           {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => {
