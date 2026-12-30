@@ -13,8 +13,8 @@ import (
 	"github.com/secondarykey/habu/log"
 )
 
-// CommitTodo は file(TODO.md)だけを今のブランチにコミットし、そのコミットの短いハッシュを返す。まだ Git に入れていなければ、入れる。
-func CommitTodo(file string) (string, error) {
+// CommitTodo は file(TODO.md)だけを、message(空なら決まった文)で今のブランチにコミットし、そのコミットの短いハッシュを返す。まだ Git に入れていなければ、入れる。
+func CommitTodo(file, message string) (string, error) {
 	dir, name := filepath.Split(file)
 	if err := canCommit(dir, name); err != nil {
 		return "", err
@@ -23,7 +23,10 @@ func CommitTodo(file string) (string, error) {
 	if note != "" {
 		return "", errors.New(note)
 	}
-	hash, err := commitTodo(dir, name)
+	if strings.TrimSpace(message) == "" {
+		message = lang.T("docs: TODOの更新", "docs: update TODO.md") // 画面の text.ts の commitMessageDefault と同じ
+	}
+	hash, err := commitTodo(dir, name, message)
 	if err != nil && added {
 		if e := unaddTodo(file); e != nil {
 			log.Warn("コミットできなかった TODO.md の git add を取り消せません", "file", file, "err", e)
@@ -54,7 +57,7 @@ func canCommit(dir, name string) error {
 	return nil
 }
 
-func commitTodo(dir, name string) (string, error) {
+func commitTodo(dir, name, message string) (string, error) {
 	// Windows では、Git に入っている名前と大文字小文字が違うことがある
 	s, err := git(dir, "ls-files", "--", ":(icase)"+name)
 	if err != nil {
@@ -67,7 +70,7 @@ func commitTodo(dir, name string) (string, error) {
 	if _, err := git(dir, "diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD", "--", name); err == nil {
 		return "", fmt.Errorf(lang.T("%s に、コミットしていない変更はありません", "%s has no uncommitted changes"), name)
 	}
-	if _, err := gitRaw(dir, "commit", "-q", "--only", "-m", lang.T("docs: TODOの更新", "docs: update TODO.md"), "--", name); err != nil {
+	if _, err := gitRaw(dir, "commit", "-q", "--only", "-m", message, "--", name); err != nil {
 		return "", err
 	}
 	return git(dir, "rev-parse", "--short", "HEAD")

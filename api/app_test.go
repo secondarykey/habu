@@ -555,6 +555,20 @@ func TestCommitTodo(t *testing.T) {
 	if got := paths(a.State().Report.Apps[0]); !slices.Equal(got, []string{"a.txt"}) {
 		t.Errorf("前の結果に入っていない: %v", got)
 	}
+
+	// 設定したメッセージでコミットする
+	if _, err := a.SaveSettings(Settings{CommitMessage: "docs: 課題\n\n末尾"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.FinishTodo(app, todo.File, done.App.Todos[0].Items[0].TodoRef); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CommitTodo(app, todo.File); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "log", "-1", "--format=%B").Output(); err != nil || strings.TrimSpace(string(out)) != "docs: 課題\n\n末尾" {
+		t.Errorf("%q, %v", out, err)
+	}
 }
 
 // 設定が残り、言語が変わると Go で作る文も変わること。読めない設定や知らない値は既定にすること
@@ -577,21 +591,21 @@ func TestSettings(t *testing.T) {
 	}
 	def := defaultOpeners()
 	a := open("en")
-	want(a, Settings{System, System, def}, "en", "Terminal")
+	want(a, Settings{System, System, def, ""}, "en", "Terminal")
 	if err := a.Open("no", OpenFolder); err == nil || err.Error() != "Project not found: no" {
 		t.Fatal(err)
 	}
 
-	if st, err := a.SaveSettings(Settings{"ja", "light", nil}); err != nil || st.Language != "ja" || st.Terminal != "ターミナル" {
+	if st, err := a.SaveSettings(Settings{"ja", "light", nil, " docs: 課題\n\n末尾\n"}); err != nil || st.Language != "ja" || st.Terminal != "ターミナル" {
 		t.Fatalf("%+v, %v", st, err)
 	}
-	want(open("en"), Settings{"ja", "light", def}, "ja", "ターミナル")
+	want(open("en"), Settings{"ja", "light", def, "docs: 課題\n\n末尾"}, "ja", "ターミナル")
 
-	if _, err := a.SaveSettings(Settings{"fr", "", nil}); err != nil {
+	if _, err := a.SaveSettings(Settings{"fr", "", nil, " \n"}); err != nil {
 		t.Fatal(err)
 	}
-	want(open("ja"), Settings{System, System, def}, "ja", "ターミナル")
+	want(open("ja"), Settings{System, System, def, ""}, "ja", "ターミナル")
 
 	write(t, filepath.Join(data, SettingsFile), "{")
-	want(open("en"), Settings{System, System, def}, "en", "Terminal")
+	want(open("en"), Settings{System, System, def, ""}, "en", "Terminal")
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Settings as Value, State } from "../bindings/github.com/secondarykey/habu/api";
 import Openers from "./Openers";
 import type { Icons } from "./OpenerIcon";
@@ -23,7 +23,17 @@ export default function Settings({ value, terminal, icons, onChange, onClose }: 
   const title = useId();
   const [page, setPage] = useState<"basic" | "programs">("basic");
   const [error, setError] = useState("");
-  const set = async (next: Value) => setError(await onChange(next));
+  const latest = useRef(value); // 続けて変えたときに、前に変えたものを戻さないようにする
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
+  const change = async (part: Partial<Value>) => {
+    latest.current = { ...latest.current, ...part };
+    const failed = await onChange(latest.current);
+    if (failed) latest.current = value;
+    return failed;
+  };
+  const set = async (part: Partial<Value>) => setError(await change(part));
   // 押したボタンが消えたり押せなくなったりしても閉じられるように、フォーカスの場所によらず受け取る
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -47,21 +57,40 @@ export default function Settings({ value, terminal, icons, onChange, onClose }: 
             label={t.language}
             value={value.language}
             options={[["system", t.system], ["ja", "日本語"], ["en", "English"]]}
-            onChange={(language) => set({ ...value, language })}
+            onChange={(language) => set({ language })}
           />
           <Choice
             label={t.theme}
             value={value.theme}
             options={[["system", t.system], ["light", t.light], ["dark", t.dark]]}
-            onChange={(theme) => set({ ...value, theme })}
+            onChange={(theme) => set({ theme })}
           />
+          <Message value={value.commitMessage} onChange={(commitMessage) => set({ commitMessage })} />
           {error && <p className="danger wrap" role="alert">{error}</p>}
         </div>
         <div hidden={page !== "programs"}>
-          <Openers value={value.openers ?? []} terminal={terminal} icons={icons} onChange={(openers) => onChange({ ...value, openers })} />
+          <Openers value={value.openers ?? []} terminal={terminal} icons={icons} onChange={(openers) => change({ openers })} />
         </div>
       </div>
     </div>
+  );
+}
+
+/** TODO.md のコミットメッセージ。空なら、薄く出している決まった文になる。欄を離れるか、設定を閉じると残る */
+function Message({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const save = () => {
+    if (text.trim() !== value) onChange(text);
+  };
+  const last = useRef(save);
+  last.current = save;
+  useEffect(() => () => last.current(), []); // Esc で閉じると、欄を離れたことにならない
+  return (
+    <label className="message">
+      {t.commitMessage}
+      <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} placeholder={t.commitMessageDefault} />
+    </label>
   );
 }
 

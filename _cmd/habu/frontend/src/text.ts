@@ -86,6 +86,8 @@ const ja = {
   settings: "設定",
   language: "言語",
   theme: "テーマ",
+  commitMessage: "TODO.md のコミットメッセージ",
+  commitMessageDefault: "docs: TODOの更新", // status/todocommit.go と同じ
   system: "システム既定",
   light: "ライト",
   dark: "ダーク",
@@ -362,6 +364,8 @@ const en: typeof ja = {
   settings: "Settings",
   language: "Language",
   theme: "Theme",
+  commitMessage: "Commit message for TODO.md",
+  commitMessageDefault: "docs: update TODO.md",
   system: "System default",
   light: "Light",
   dark: "Dark",

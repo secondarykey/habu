@@ -427,7 +427,7 @@ func (a *App) CommitTodo(app, file string) (*TodoCommitted, error) {
 		if err := checkTodo(s, file); err != nil {
 			return nil, err
 		}
-		hash, err := status.CommitTodo(file)
+		hash, err := status.CommitTodo(file, a.Settings().CommitMessage)
 		if err != nil {
 			log.Warn("TODO.md をコミットしませんでした", "name", app, "err", err)
 			return nil, err

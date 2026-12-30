@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/secondarykey/habu/lang"
 	"github.com/secondarykey/habu/log"
@@ -21,6 +22,8 @@ type Settings struct {
 	Language string   `json:"language"` // system / ja / en
 	Theme    string   `json:"theme"`    // system / light / dark
 	Openers  []Opener `json:"openers"`  // フォルダを開くボタン。ファイルでは、はじめの並びのままなら null
+
+	CommitMessage string `json:"commitMessage"` // TODO.md をコミットするときのメッセージ。空なら、言語ごとに決まった文
 }
 
 // clean は、空や知らない値を System にする。使えない Openers は除いて、その理由を返す。
@@ -31,6 +34,7 @@ func (s Settings) clean() (Settings, error) {
 	if !slices.Contains([]string{"light", "dark"}, s.Theme) {
 		s.Theme = System
 	}
+	s.CommitMessage = strings.TrimSpace(s.CommitMessage)
 	var err error
 	s.Openers, err = cleanOpeners(s.Openers)
 	return s, err

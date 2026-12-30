@@ -45,7 +45,7 @@ func TestCommitTodo(t *testing.T) {
 	}
 	ok := func(t *testing.T, dir, file, path, left string) {
 		t.Helper()
-		hash, err := CommitTodo(file)
+		hash, err := CommitTodo(file, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +62,7 @@ func TestCommitTodo(t *testing.T) {
 	refuse := func(t *testing.T, dir, file, reason string) {
 		t.Helper()
 		before, head := state(t, dir), gitAt(t, dir, 0, "rev-parse", "--all")
-		if _, err := CommitTodo(file); err == nil || !strings.Contains(err.Error(), reason) {
+		if _, err := CommitTodo(file, ""); err == nil || !strings.Contains(err.Error(), reason) {
 			t.Errorf("%v", err)
 		}
 		if got := state(t, dir); got != before || gitAt(t, dir, 0, "rev-parse", "--all") != head {
