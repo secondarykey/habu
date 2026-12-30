@@ -300,9 +300,9 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .ref { position: absolute; transform: translateX(-50%); font-size: 11px; line-height: 14px; color: var(--soft); white-space: nowrap; padding: 0 3px; background: var(--panel); }
 .node { display: inline-block; border: 3px solid currentColor; border-radius: 2px; background: var(--panel); }
 .node.shared { border-radius: 50%; color: var(--shared); background: var(--shared); }
-.node.fold { border-width: 1px; border-radius: 10px; background: var(--panel); text-align: center; font-size: 11px; line-height: 18px; }
+.node.fold { border-width: 1px; border-radius: 10px; background: var(--panel); padding: 0; text-align: center; font-size: 11px; line-height: 18px; }
 .graph .node { position: absolute; }
-.graph .node.fold::first-line { color: var(--text); }
+.graph .node.fold span { color: var(--text); }
 .graph button.node:hover { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--edge); }
 .graph .node.on { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--strong); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; font-size: 12px; color: var(--sub); }

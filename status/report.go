@@ -531,8 +531,15 @@ func parseCommit(s string) Commit {
 }
 
 // gitRaw は git と違い、出力をそのまま返し、失敗したときは git の言い分をエラーに入れる。
-func gitRaw(dir string, args ...string) (string, error) {
-	b, err := gitCommand(append([]string{"--no-optional-locks", "-C", dir}, args...)...).Output()
+func gitRaw(dir string, args ...string) (string, error) { return gitInput(dir, "", args...) }
+
+// gitInput は gitRaw と同じで、input を標準入力に渡す。引数の長さの上限を超えそうな、たくさんのハッシュを渡すときに使う。
+func gitInput(dir, input string, args ...string) (string, error) {
+	cmd := gitCommand(append([]string{"--no-optional-locks", "-C", dir}, args...)...)
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
+	b, err := cmd.Output()
 	if err != nil {
 		msg := err.Error()
 		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {

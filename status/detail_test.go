@@ -246,6 +246,54 @@ func TestGraphNewestTags(t *testing.T) {
 		"origin origin/main: v2-4{v2} [+4] v3-4{v3} [+4] v4-4{v4} a b c d e{main origin/main}")
 }
 
+// まとめた点の中身が、数・順・名前とも、まとめる前のものになっていること
+func TestGraphInner(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 9, "branch", "old")
+	commits(t, dir, "c1", "c2")
+	gitAt(t, dir, 8, "tag", "-a", "-m", "x", "v0") // 新しいほうの3つに入らないタグ
+	gitAt(t, dir, 8, "switch", "-q", "-c", "side")
+	commits(t, dir, "s1", "s2")
+	gitAt(t, dir, 8, "switch", "-q", "main")
+	gitAt(t, dir, 8, "merge", "-q", "--no-ff", "-m", "merge", "side")
+	gitAt(t, dir, 8, "branch", "-q", "-D", "side")
+	commits(t, dir, "c3", "c4")
+	for _, tag := range []string{"w0", "w1", "w2"} {
+		commits(t, dir, tag)
+		gitAt(t, dir, 1, "tag", tag)
+	}
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	d := detail(t, dir)
+	wantGraph(t, d, "origin origin/main: m3{old} [+6] c4 w0{w0} w1{w1} w2{main origin/main w2}")
+	for _, n := range d.Graph.Lanes[0].Nodes {
+		if !n.Fold {
+			if n.Inner != nil {
+				t.Errorf("まとめていない点に中身がある: %+v", n)
+			}
+			continue
+		}
+		if got, want := draw(&Graph{Lanes: []Lane{{Nodes: n.Inner}}})[0], " : c1 c2{v0} merge(3) c3"; got != want {
+			t.Errorf("中身: %q、ほしいのは %q", got, want)
+		}
+	}
+}
+
+// 中身が多いときは、数はそのままで、新しいほうだけを渡すこと
+func TestFoldItemsMany(t *testing.T) {
+	var items []chainItem
+	for i := range graphInner + 50 {
+		items = append(items, chainItem{hash: fmt.Sprint(i), commits: 2})
+	}
+	nodes, _ := foldItems(items, map[int]bool{0: true, len(items) - 1: true}, nil)
+	if len(nodes) != 3 || nodes[1].Commits != 2*(graphInner+48) {
+		t.Fatalf("%+v", nodes)
+	}
+	in := nodes[1].Inner
+	if len(in) != graphInner || in[0].Hash != "49" || in[len(in)-1].Hash != fmt.Sprint(graphInner+48) {
+		t.Errorf("%d 個、%s から %s", len(in), in[0].Hash, in[len(in)-1].Hash)
+	}
+}
+
 // マージで取り込んだコミットにだけ付いたタグは、線にせず、取り込んだマージの点に出ること
 func TestGraphTagsInMerge(t *testing.T) {
 	dir := newRepo(t)

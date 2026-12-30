@@ -17,12 +17,13 @@ import (
 )
 
 const (
-	graphRecent = 4 // 今のブランチの、まとめずに出す新しいコミットの数
-	graphBranch = 3 // ほかのブランチの、同じ数
-	graphLanes  = 6 // 今のブランチのほかに出す線の数。超えた分は Graph.More
-	graphMin    = 5 // origin との差が無くても、これだけは前のコミットを出す
-	graphTags   = 3 // 新しいほうから必ず出すタグの数。前の版からどこまで進んだかが分かるようにする
-	graphMerged = 6 // 取り込み済みのブランチを、新しいほうから何本まで出すか。残りは一覧(GitStatus.Merged)だけに出す
+	graphRecent = 4   // 今のブランチの、まとめずに出す新しいコミットの数
+	graphBranch = 3   // ほかのブランチの、同じ数
+	graphLanes  = 6   // 今のブランチのほかに出す線の数。超えた分は Graph.More
+	graphMin    = 5   // origin との差が無くても、これだけは前のコミットを出す
+	graphTags   = 3   // 新しいほうから必ず出すタグの数。前の版からどこまで進んだかが分かるようにする
+	graphInner  = 300 // まとめた点の中身を、新しいほうから何個まで画面に渡すか。画面では、点を押すと少しずつ出す
+	graphMerged = 6   // 取り込み済みのブランチを、新しいほうから何本まで出すか。残りは一覧(GitStatus.Merged)だけに出す
 )
 
 type Graph struct {
@@ -52,6 +53,20 @@ type Node struct {
 	Local   bool     `json:"local"` // origin のどのブランチにも無い
 	Refs    []string `json:"refs"`
 	Commit  *Commit  `json:"commit"`
+	Inner   []Node   `json:"inner"` // まとめた点の中身。古い順で、多ければ新しいほうの graphInner 個だけ。まとめた点でなければ null
+}
+
+// eachNode は、まとめた点の中身も含めて、全部の点を fn に渡す。
+func eachNode(lanes []Lane, fn func(n *Node)) {
+	for _, l := range lanes {
+		for i := range l.Nodes {
+			n := &l.Nodes[i]
+			fn(n)
+			for k := range n.Inner {
+				fn(&n.Inner[k])
+			}
+		}
+	}
 }
 
 // chainItem は線の上のコミット1つ。
@@ -678,7 +693,7 @@ func addTagAt(dir, tag, at string, refs map[string][]string) error {
 	return err
 }
 
-// nameTags は、点にしたコミットに付いているタグを、全部その点の名前に足す。
+// nameTags は、点にしたコミット(まとめた点の中身も)に付いているタグを、全部その点の名前に足す。
 // addTag で選ぶのは、さかのぼる所や線を決めるためのタグだけなので、ほかのタグの点が名前の無いまま残る。
 func nameTags(dir string, lanes []Lane) error {
 	s, err := gitRaw(dir, "for-each-ref", "--sort=-version:refname", "--format=%(objectname) %(*objectname) %(refname:lstrip=2)", "refs/tags")
@@ -691,16 +706,13 @@ func nameTags(dir string, lanes []Lane) error {
 			tags[f[len(f)-2]] = append(tags[f[len(f)-2]], f[len(f)-1])
 		}
 	}
-	for _, l := range lanes {
-		for i := range l.Nodes {
-			n := &l.Nodes[i]
-			for _, tag := range tags[n.Hash] {
-				if !slices.Contains(n.Refs, tag) {
-					n.Refs = append(slices.Clip(n.Refs), tag)
-				}
+	eachNode(lanes, func(n *Node) {
+		for _, tag := range tags[n.Hash] {
+			if !slices.Contains(n.Refs, tag) {
+				n.Refs = append(slices.Clip(n.Refs), tag)
 			}
 		}
-	}
+	})
 	return nil
 }
 
@@ -775,8 +787,12 @@ func foldItems(items []chainItem, keep map[int]bool, refs map[string][]string) (
 		if j-i > 1 {
 			n := Node{Fold: true, Local: items[i].local, Refs: []string{}}
 			for ; i < j; i++ {
-				n.Commits += items[i].commits
+				it := items[i]
+				n.Commits += it.commits
 				where[i] = len(nodes)
+				if j-i <= graphInner {
+					n.Inner = append(n.Inner, Node{Hash: it.hash, Commits: it.commits, Local: it.local, Refs: []string{}})
+				}
 			}
 			nodes = append(nodes, n)
 			continue
@@ -793,15 +809,13 @@ func foldItems(items []chainItem, keep map[int]bool, refs map[string][]string) (
 }
 
 func fillCommits(dir string, lanes []Lane) error {
-	args := []string{"log", "--no-walk=unsorted", "--format=%H%x00%h%x00%ct%x00%s"}
-	for _, l := range lanes {
-		for _, n := range l.Nodes {
-			if n.Hash != "" {
-				args = append(args, n.Hash)
-			}
+	var hashes strings.Builder
+	eachNode(lanes, func(n *Node) {
+		if n.Hash != "" {
+			hashes.WriteString(n.Hash + "\n")
 		}
-	}
-	s, err := gitRaw(dir, args...)
+	})
+	s, err := gitInput(dir, hashes.String(), "log", "--no-walk=unsorted", "--stdin", "--format=%H%x00%h%x00%ct%x00%s")
 	if err != nil {
 		return err
 	}
@@ -811,12 +825,10 @@ func fillCommits(dir string, lanes []Lane) error {
 			found[h] = parseCommit(rest)
 		}
 	}
-	for _, l := range lanes {
-		for i := range l.Nodes {
-			if c, ok := found[l.Nodes[i].Hash]; ok {
-				l.Nodes[i].Commit = &c
-			}
+	eachNode(lanes, func(n *Node) {
+		if c, ok := found[n.Hash]; ok {
+			n.Commit = &c
 		}
-	}
+	})
 	return nil
 }

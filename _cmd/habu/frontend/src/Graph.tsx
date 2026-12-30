@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { AppStatus, Graph as Data, Lane, MergedBranch, Node } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 import { whereMerged } from "./view";
@@ -7,7 +7,9 @@ import { whereMerged } from "./view";
 const LANE = 58; // 線と線の間
 const TOP = 34;
 const STEP = 58; // 点と点の間(名前が入らなければ広げる)
+const NEAR = 26; // 開いた点と点の間。たくさん出しても長くなりすぎないように詰める
 const GAP = 14; // 名前と名前の間
+const MORE = 10; // まとめた点を1回押すごとに、新しいほうから出す点の数
 
 const LANES = 7; // 出す線の数の上限(Go の graphLanes と今のブランチ)
 const LEGEND = 33; // 下の説明の高さ
@@ -28,7 +30,43 @@ export function guessHeight(app: AppStatus): number {
 
 export const remember = (dir: string, height: number) => void seen.set(dir, height);
 
-type Placed = { node: Node; x: number; y: number; w: number; h: number; tone: string };
+// 線の上に置くもの。まとめた点を開くと、残りの点(more)、まとめ直す点(close)、中身の点(near)に分かれる
+type Dot = Node & { pill?: "more" | "rest" | "close"; id?: string; near?: boolean };
+type Opened = Map<string, number>; // まとめた点(中身の一番古いコミット)→ 出している中身の数
+
+const idOf = (n: Node) => n.inner?.[0]?.hash ?? "";
+const sum = (nodes: Node[]) => nodes.reduce((n, x) => n + x.commits, 0);
+
+// もう1回押したときに出す数。1つだけ残るなら、それも出す
+const next = (n: Node, now: number) => {
+  const all = n.inner?.length ?? 0;
+  return all - now - MORE > 1 ? now + MORE : all;
+};
+
+// まとめた点を、開いている分だけ中身の点に分ける
+function unfold(data: Data, opened: Opened): Data {
+  const at: number[][] = []; // 元の番号 → 分けたあとの番号
+  const lanes = (data.lanes ?? []).map((lane) => {
+    const nodes: Dot[] = [];
+    at.push((lane.nodes ?? []).map((n) => {
+      const start = nodes.length;
+      const id = idOf(n);
+      const show = opened.get(id) ?? 0;
+      const inner = show ? (n.inner ?? []).slice(-show) : [];
+      const left = n.commits - sum(inner);
+      if (!n.fold) nodes.push(n);
+      else if (left) nodes.push({ ...n, commits: left, id, pill: inner.length < (n.inner?.length ?? 0) ? "more" : "rest" });
+      if (inner.length) nodes.push({ ...n, commits: n.commits - left, id, pill: "close" }, ...inner.map((x) => ({ ...x, near: true })));
+      return start;
+    }));
+    return { ...lane, nodes };
+  });
+  return { ...data, lanes: lanes.map((lane, i) => ({ ...lane, links: lane.links?.map((l) => ({ ...l, node: at[i][l.node], to: at[l.lane][l.to] })) ?? null })) };
+}
+
+const apart = (prev: Dot, n: Dot) => (n.near ? (prev.near ? NEAR : NEAR + 6) : n.pill === "close" && prev.id === n.id ? 46 : STEP);
+
+type Placed = { node: Dot; lane: number; x: number; y: number; w: number; h: number; tone: string };
 
 const textWidth = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0xff ? 11 : 6.4), 0);
 const labelWidth = (n: Node | undefined) => (n?.refs?.length ? textWidth(n.refs.join(" ")) : 0);
@@ -56,7 +94,7 @@ function place(lanes: Lane[]) {
       const nodes = lane.nodes ?? [];
       let named = -1; // 手前の、名前の付いた点。間に名前の無い点があっても、名前どうしが重ならないようにする
       nodes.forEach((n, k) => {
-        if (k) push(i, k, xs[i][k - 1] + STEP);
+        if (k) push(i, k, xs[i][k - 1] + apart(nodes[k - 1], n));
         if (!labelWidth(n)) return;
         if (named >= 0) push(i, k, xs[i][named] + (labelWidth(nodes[named]) + labelWidth(n)) / 2 + GAP);
         named = k;
@@ -86,8 +124,9 @@ function layout(data: Data) {
       if (k) lines.push({ d: `M${xs[i][k - 1]} ${y}H${x}`, tone });
       // どこからも分かれていない線は、まだ前があることを、短い線で示す
       else if (node.commit && !lane.links?.some((l) => !l.node && !l.into)) lines.push({ d: `M${Math.max(0, x - 24)} ${y}H${x}`, tone: "shared" });
-      const w = node.fold ? Math.max(38, textWidth("+" + node.commits) + 18) : node.local ? 16 : 14;
-      placed.push({ node, x, y, w, h: node.fold ? 20 : w, tone });
+      const close = (node as Dot).pill === "close";
+      const w = close ? 24 : node.fold ? Math.max(38, textWidth("+" + node.commits) + 18) : node.local ? 16 : 14;
+      placed.push({ node, lane: i, x, y, w, h: node.fold ? 20 : w, tone });
       right = Math.max(right, x + Math.max(labelWidth(node) / 2, w / 2) + 12);
     });
     lane.links?.forEach((l) => {
@@ -129,12 +168,20 @@ type Props = { data: Data; merged: MergedBranch[]; picked: string; remote: boole
 export default function Graph({ data, merged, picked, remote, onPick }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   const { view, about } = marked(data, merged);
-  const { placed, lines, width, height } = layout(view);
+  const [opened, setOpened] = useState<Opened>(new Map());
+  const { placed, lines, width, height } = layout(unfold(view, opened));
+  const folded = layout(view).width;
+  const open = (id: string, n: number) => setOpened((old) => new Map(old).set(id, n));
+  const press = (node: Dot) => {
+    if (node.pill === "close") return open(node.id!, 0);
+    const whole = (data.lanes ?? []).flatMap((l) => l.nodes ?? []).find((n) => n.fold && idOf(n) === node.id);
+    if (whole) open(node.id!, next(whole, opened.get(node.id!) ?? 0));
+  };
   const hint = (m: MergedBranch) => `${m.name}: ${m.safe ? t.deletable + t.stop : ""}${whereMerged(m)}`;
-  // 新しいほう(右の端)から見せる
+  // 新しいほう(右の端)から見せる。まとめた点を開け閉めしたときは、押した所が動かないように、そのままにする
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollLeft = scroll.current.scrollWidth;
-  }, [width]);
+  }, [folded]);
   const lanes = data.lanes ?? [];
 
   return (
@@ -156,8 +203,9 @@ export default function Graph({ data, merged, picked, remote, onPick }: Props) {
             <svg width={width} height={height} aria-hidden="true">
               {lines.map((l, i) => <path key={i} d={l.d} className={l.tone} />)}
             </svg>
-            {placed.map(({ node, x, y, w, h, tone }, i) => (
-              <div key={i}>
+            {placed.map(({ node, lane, x, y, w, h, tone }, i) => (
+              // 全部開くと、まとめた点と同じ所がまとめ直す点になる。key も同じにして、キーボードで続けて押せるようにする
+              <div key={node.id ? `${lane} ${node.id} ${i && placed[i - 1].node.id === node.id ? 1 : 0}` : `${lane} ${node.hash || i}`}>
                 {!!node.refs?.length && (
                   <span className="ref" style={{ left: x, top: y - 28 }}>
                     {node.refs.map((r, k) => {
@@ -167,9 +215,15 @@ export default function Graph({ data, merged, picked, remote, onPick }: Props) {
                   </span>
                 )}
                 {node.fold ? (
-                  <span className={"node fold " + tone} style={{ left: x - w / 2, top: y - h / 2, width: w, height: h }} title={t.folded(node.commits)}>
-                    +{node.commits}
-                  </span>
+                  <button
+                    className={"node fold " + tone}
+                    style={{ left: x - w / 2, top: y - h / 2, width: w, height: h }}
+                    title={node.pill === "close" ? t.foldAgain(node.commits) : node.pill === "more" ? t.unfold(node.commits) : t.folded(node.commits)}
+                    disabled={node.pill === "rest"}
+                    onClick={() => press(node)}
+                  >
+                    <span>{node.pill === "close" ? "−" : "+" + node.commits}</span>
+                  </button>
                 ) : (
                   <button
                     className={`node ${tone}${node.hash === picked ? " on" : ""}`}

@@ -284,6 +284,8 @@ const ja = {
 
   // グラフ・ファイル
   folded: (n: number) => `${n} コミットをまとめています`,
+  unfold: (n: number) => `${n} コミットをまとめています。押すと、1 つずつの点にします`,
+  foldAgain: (n: number) => `${n} コミットをまとめ直す`,
   withMerged: (n: number) => `(取り込んだものを含めて ${n} コミット)`,
   graphHint: "点を押すと、そのコミットの中身を出します",
   moreBranches: (n: number) => `ほかに ${n} 本のブランチ`,
@@ -597,6 +599,8 @@ const en: typeof ja = {
   cleanTree: "No changes",
 
   folded: (n) => `${count(n, "commit")} folded`,
+  unfold: (n) => `${count(n, "commit")} folded. Select to show them one by one`,
+  foldAgain: (n) => `Fold ${count(n, "commit")} again`,
   withMerged: (n) => ` (${count(n, "commit")} including merged ones)`,
   graphHint: "Select a dot to see what's in that commit",
   moreBranches: (n) => `${count(n, "more branch", "more branches")}`,

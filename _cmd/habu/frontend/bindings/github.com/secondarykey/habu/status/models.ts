@@ -636,6 +636,11 @@ export interface Node {
     "local": boolean;
     "refs": string[] | null;
     "commit": Commit | null;
+
+    /**
+     * まとめた点の中身。古い順で、多ければ新しいほうの graphInner 個だけ。まとめた点でなければ null
+     */
+    "inner": Node[] | null;
 }
 
 /**
