@@ -15,7 +15,7 @@ import (
 // MergedBranch は、取り込み前のコミットを持たない手元のブランチ。今のブランチと、手元の main(origin の既定のブランチと同じ名前)は入れない。
 type MergedBranch struct {
 	Name string `json:"name"`
-	Safe bool   `json:"safe"` // 消してよい。既定のブランチに全部入っていて、使っている所も無く、git branch -d で消せる
+	Safe bool   `json:"safe"` // 消してよい。既定のブランチか今のブランチに全部入っていて、使っている所も無く、git branch -d で消せる
 	Last Commit `json:"last"`
 
 	In    string `json:"in"`    // コミットが入っているブランチ。origin の既定のブランチ、手元の main、今のブランチの順に、先に見つかったもの
@@ -104,11 +104,8 @@ func (b localBranch) mergedInto(dir string, defaults []*holder, head *holder) (M
 	} else if !head.merged[b.name] {
 		m.Refused = head.name
 	}
-	settled := len(defaults) == 0 // 既定のブランチが分からなければ、今のブランチに入っていればよい
-	for _, h := range defaults {
-		settled = settled || h.name == m.In
-	}
-	m.Safe = settled && m.Commits == 0 && m.Refused == ""
+	// ブランチに居ないとき(HEAD)は、そこに入っていても、離れると残すものが無くなる
+	m.Safe = m.In != "HEAD" && m.Commits == 0 && m.Refused == ""
 	return m, nil
 }
 

@@ -414,7 +414,7 @@ export interface MergedBranch {
     "name": string;
 
     /**
-     * 消してよい。既定のブランチに全部入っていて、使っている所も無く、git branch -d で消せる
+     * 消してよい。既定のブランチか今のブランチに全部入っていて、使っている所も無く、git branch -d で消せる
      */
     "safe": boolean;
     "last": Commit;

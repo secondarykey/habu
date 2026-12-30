@@ -220,9 +220,22 @@ func TestMergedBranches(t *testing.T) {
 	wantMerged(t, reportOf(t, dir),
 		"ahead 要確認 main と同じ origin/main には無い features に無いので断られる",
 		"lost 要確認 origin/main と同じ worktree gone(無い true)",
-		"part 要確認 features の前 origin/main には無い",
+		"part 消してよい features の前 origin/main には無い",
 		"tracked 要確認 origin/main と同じ origin/tracked に無いので断られる",
 		"used 要確認 origin/main と同じ worktree tree(無い false)")
+}
+
+// ブランチに居ないときは、そこにだけ入っているものを、消してよいとしないこと
+func TestMergedDetached(t *testing.T) {
+	dir := newRepo(t)
+	gitAt(t, dir, 1, "branch", "old", "main~1")
+	gitAt(t, dir, 1, "switch", "-q", "--detach", "main")
+	commits(t, dir, "d1")
+	gitAt(t, dir, 1, "branch", "part")
+	commits(t, dir, "d2")
+	wantMerged(t, reportOf(t, dir),
+		"old 消してよい origin/main の前",
+		"part 要確認 HEAD の前 origin/main には無い")
 }
 
 // 消してよいものだけが消え、画面に出したあとで変わったものは残ること
