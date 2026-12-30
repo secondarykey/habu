@@ -42,6 +42,7 @@ type App struct {
 
 	State, Summary, Release, Memo string // 人が書いたもの(Project と同じ)
 	Favorite                      bool   // お気に入り
+	Commands                      []Command
 
 	GitInfo
 	Tech   []string // scanSetup で入る
@@ -114,7 +115,7 @@ func Load(data string) ([]*App, error) {
 	var apps []*App
 	for _, p := range f.Projects {
 		apps = append(apps, &App{Cat: p.Cat, Name: p.ID(), Dir: p.Dir, Missing: !isDir(p.Dir),
-			State: p.State, Summary: p.Summary, Release: p.Release, Memo: p.Memo, Favorite: p.Favorite})
+			State: p.State, Summary: p.Summary, Release: p.Release, Memo: p.Memo, Favorite: p.Favorite, Commands: p.Commands})
 	}
 	markNested(apps)
 	each(apps, scan)

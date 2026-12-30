@@ -28,6 +28,7 @@ type Options struct {
 	Open         func(string) error                       // URL かフォルダを、OS で関連付けられたもので開く
 	Terminal     func(dir string) error                   // フォルダでターミナルを開く。無ければ画面にボタンを出さない
 	Run          func(program, args, dir string) error    // 足したプログラムを dir で動かす。args の DirMark は dir にする
+	RunCommand   func(line, dir string) error             // 1行のコマンドを、新しいターミナルの窓を開いて dir で動かす。終わるのは待たない
 	TerminalName string                                   // ターミナルの名前(Git Bash など)。空なら「ターミナル」
 	Icon         func(id, program string) ([]byte, error) // 「開く」ボタンのアイコン(PNG)。id と program は Opener のもの
 	LogErr       error                                    // ログを残す準備ができなかった理由。画面で知らせる
@@ -205,6 +206,7 @@ func (a *App) EditProject(app string, next status.Project) (*Edited, error) {
 	a.replace(s.Dir, func(x status.AppStatus) *status.AppStatus {
 		x.Name, x.Category, x.Dir = p.ID(), p.Cat, p.Dir
 		x.State, x.Summary, x.Release, x.Memo = p.State, p.Summary, p.Release, p.Memo
+		x.Commands = p.Commands
 		return &x
 	})
 	return &Edited{Name: p.ID(), Report: a.sortGroups()}, nil
@@ -693,6 +695,27 @@ func (a *App) Open(app, where string) error {
 		return err
 	}
 	return a.opt.Open(t)
+}
+
+// RunCommand は app に登録してあるコマンド c を、別の窓で動かす。
+// 画面に出ていたものと違うコマンドを動かさないように、登録してあるものと同じか、動かす直前に確かめる。
+func (a *App) RunCommand(app string, c status.Command) error {
+	s, err := a.find(app)
+	if err != nil {
+		return err
+	}
+	if err := status.CheckCommand(a.opt.Data, s.Name, s.Dir, c); err != nil {
+		return err
+	}
+	if a.opt.RunCommand == nil {
+		return errors.New(lang.T("ここではコマンドを動かせません", "Commands can't be run here"))
+	}
+	if err := a.opt.RunCommand(c.Line, s.Dir); err != nil {
+		log.Warn("コマンドを動かせませんでした", "name", s.Name, "command", c.Name, "err", err)
+		return err
+	}
+	log.Notice("コマンドを動かしました", "name", s.Name, "command", c.Name)
+	return nil
 }
 
 func target(s *status.AppStatus, where string) (string, error) {

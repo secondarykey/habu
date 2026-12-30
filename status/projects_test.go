@@ -3,6 +3,7 @@ package status
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -63,11 +64,11 @@ func TestEditProjects(t *testing.T) {
 		t.Errorf("渡した状態が変わった: %+v", added[1])
 	}
 
-	want := Project{Cat: "Apps", Name: "shop2", Dir: d("moved"), State: "保守", Summary: `<a> "b" | c`, Release: "https://example.com/?a=1&b=2", Memo: "1行目\n2行目"}
-	if got, err := EditProject(data, "Apps/shop", d("shop"), want); err != nil || got != want {
+	want := Project{Cat: "Apps", Name: "shop2", Dir: d("moved"), State: "保守", Summary: `<a> "b" | c`, Release: "https://example.com/?a=1&b=2", Memo: "1行目\n2行目", Commands: []Command{{"install", `go run ./_cmd/build.go install && start "" "C:\Program Files\x.exe"`}}}
+	if got, err := EditProject(data, "Apps/shop", d("shop"), want); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v", got, err)
 	}
-	if ps, _ := ReadProjects(data); ps[0] != want {
+	if ps, _ := ReadProjects(data); !reflect.DeepEqual(ps[0], want) {
 		t.Errorf("読み直すと違う: %+v", ps[0])
 	}
 	if got := ids(t, data); got != "Apps/shop2 Projects/notes Apps/x = #1" {
@@ -84,7 +85,7 @@ func TestEditProjects(t *testing.T) {
 	if err := SetFavorite(data, "Apps/shop2", d("moved"), false); err != nil {
 		t.Fatal(err)
 	}
-	if ps, _ := ReadProjects(data); ps[0] != want {
+	if ps, _ := ReadProjects(data); !reflect.DeepEqual(ps[0], want) {
 		t.Errorf("お気に入りを外したら、ほかも変わった: %+v", ps[0])
 	}
 
@@ -269,5 +270,44 @@ func TestMoveGroup(t *testing.T) {
 	}
 	if read(t, filepath.Join(data, ProjectsFile)) != before {
 		t.Error("断ったのに書き換えた")
+	}
+}
+
+// 空の行は除き、使えないものは断ること。動かす前に、登録してあるものと同じか確かめること
+func TestCommands(t *testing.T) {
+	base, data := t.TempDir(), t.TempDir()
+	dirs(t, base, "shop")
+	dir := filepath.Join(base, "shop")
+	p := Project{Cat: "Apps", Name: "shop", Dir: dir, State: "x", Summary: "x"}
+	if _, err := AddProjects(data, []Project{p}); err != nil {
+		t.Fatal(err)
+	}
+	if s := read(t, filepath.Join(data, ProjectsFile)); strings.Contains(s, "commands") {
+		t.Errorf("登録していないのに書いた: %s", s)
+	}
+	p.Commands = []Command{{}, {" install ", " go run . "}, {" ", ""}, {"test", "go test"}}
+	want := []Command{{"install", "go run ."}, {"test", "go test"}}
+	if got, err := EditProject(data, "Apps/shop", dir, p); err != nil || !slices.Equal(got.Commands, want) {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for _, cs := range [][]Command{{{"", "x"}}, {{"x", " "}}, {{"x", "a\nb"}}, {{"x", "a"}, {" x", "b"}}} {
+		p.Commands = cs
+		if _, err := EditProject(data, "Apps/shop", dir, p); err == nil {
+			t.Errorf("登録できた: %q", cs)
+		}
+	}
+	if err := CheckCommand(data, "Apps/shop", dir, want[0]); err != nil {
+		t.Error(err)
+	}
+	for _, c := range []Command{{}, {"install", "go run . x"}, {"other", "go run ."}} {
+		if CheckCommand(data, "Apps/shop", dir, c) == nil {
+			t.Errorf("登録と違うのに通った: %q", c)
+		}
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if CheckCommand(data, "Apps/shop", dir, want[0]) == nil {
+		t.Error("フォルダが無いのに通った")
 	}
 }

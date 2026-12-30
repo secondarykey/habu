@@ -10,6 +10,7 @@ export type {
     AppStatus,
     Branch,
     Change,
+    Command,
     Commit,
     CommitDetail,
     Detail,

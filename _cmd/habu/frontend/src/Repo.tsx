@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { App as api, type Opener } from "../bindings/github.com/secondarykey/habu/api";
-import { Group, Part, type AppStatus, type CommitDetail, type Detail, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
+import { Group, Part, type AppStatus, type Command, type CommitDetail, type Detail, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
 import type { OpenIn } from "./App";
 import CommitTodo from "./CommitTodo";
 import Confirm from "./Confirm";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
-import { EDIT_ICON, GITHUB_ICON, STAR_ICON, UPDATE_ICON, WINDOW_ICON } from "./icons";
+import { EDIT_ICON, GITHUB_ICON, RUN_ICON, STAR_ICON, UPDATE_ICON, WINDOW_ICON } from "./icons";
 import { Edit } from "./Register";
 import OpenDoc from "./OpenDoc";
 import OpenerIcon, { type Icons } from "./OpenerIcon";
@@ -33,6 +33,7 @@ type Props = {
   openers: Opener[]; // フォルダを開くボタン
   icons: Icons;
   groups: string[];
+  commands: Command[]; // どれかのプロジェクトに登録してあるコマンド。書くときの候補
   todoEdits: number; // TODO.md を書き換えた回数。変わったら、未コミットも調べ直す
   on: OnTodo;
   onOpen: OpenIn;
@@ -42,7 +43,7 @@ type Props = {
 };
 
 // 1つのリポジトリ。アプリを切り替えるたびに作り直される(App.tsx の key)。
-export default function Repo({ app, generated, terminal, openers, icons, groups, todoEdits, on, onOpen, onFavorite, onEdited, onRemoved }: Props) {
+export default function Repo({ app, generated, terminal, openers, icons, groups, commands, todoEdits, on, onOpen, onFavorite, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [comparing, setComparing] = useState(false); // 「ブランチ」を開いている。グラフは、開いているときだけ調べる
@@ -212,6 +213,9 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     await onFavorite(app.name, !app.favorite);
     if (shown.current) setStarring(false);
   };
+  const runCommand = (c: Command) => {
+    api.RunCommand(app.name, c).catch((e) => onNotice(message(e)));
+  };
   const starHint = (app.favorite ? t.unfavorite : t.favorite)(titleOf(app.name));
 
   const edited = (name: string, next: Report | null) => {
@@ -265,6 +269,9 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
           </div>
         </div>
         <div className="buttons">
+          {(app.commands ?? []).map((c) => (
+            <button key={c.name} className="button run" onClick={() => runCommand(c)} title={c.command}>{RUN_ICON}<span className="line">{c.name}</span></button>
+          ))}
           {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => {
             const name = openerName(o, terminal);
             return <button key={o.id} className="button icon" onClick={() => onOpen(app.name, o.id)} aria-label={t.openIn(name)} title={t.openIn(name)}><OpenerIcon id={o.id} name={name} icons={icons} /></button>;
@@ -295,7 +302,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
             {[...written.filter(([, v]) => v), ...setup].map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="wrap">{v}</dd></div>)}
           </dl>
         </Fold>
-        {editing && <Edit app={app} groups={groups} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
+        {editing && <Edit app={app} groups={groups} known={commands} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
         {g && (
           <Fold
             title={t.originTitle}

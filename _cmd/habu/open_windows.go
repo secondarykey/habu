@@ -40,6 +40,18 @@ func runProgram(program, args, dir string) error {
 	return shellOpen(file, api.FillArgs(args, dir), dir)
 }
 
+// runCommand は line を、新しいコマンドプロンプトの窓を開いて dir で動かす。結果を読めるように、終わっても窓は閉じない。
+//
+// 窓は habu とは別に動くので、habu を終了させるコマンド(habu 自身の入れ替えなど)でも最後まで進む。
+func runCommand(line, dir string) error {
+	system, err := windows.GetSystemDirectory() // PATH や dir にある同じ名前のものを動かさない
+	if err != nil {
+		return err
+	}
+	// /s を付けると、外側の " だけが外れ、line の中の " はそのまま残る
+	return shellOpen(filepath.Join(system, "cmd.exe"), `/s /k "`+line+`"`, dir)
+}
+
 // shellOpen は target を開く。プログラムなら args を渡して dir で動かす(空なら今のフォルダ)。
 //
 // フォルダも claude:// も同じやり方で開け、関連付けが無いときに画面で知らせられるよう、ShellExecute を直接呼ぶ。

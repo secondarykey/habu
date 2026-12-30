@@ -223,6 +223,14 @@ export function ReopenTodo(app: string, file: string, ref: status$0.TodoRef): $C
 }
 
 /**
+ * RunCommand は app に登録してあるコマンド c を、別の窓で動かす。
+ * 画面に出ていたものと違うコマンドを動かさないように、登録してあるものと同じか、動かす直前に確かめる。
+ */
+export function RunCommand(app: string, c: status$0.Command): $CancellablePromise<void> {
+    return $Call.ByID(2221822980, app, c);
+}
+
+/**
  * SaveSettings は設定を残して、今から使う。言語が変わると State のほかの文も変わるので、State を返す。
  */
 export function SaveSettings(s: $models.Settings): $CancellablePromise<$models.State | null> {

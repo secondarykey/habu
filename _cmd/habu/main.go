@@ -65,6 +65,7 @@ func run() int {
 		Open:         openExternal,
 		Terminal:     openTerminal,
 		Run:          runProgram,
+		RunCommand:   runCommand,
 		Icon:         func(id, program string) ([]byte, error) { return openerIcon(id, program, terminalIcon) },
 		TerminalName: terminalName,
 		LogErr:       logErr,

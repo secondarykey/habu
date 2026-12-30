@@ -25,7 +25,15 @@ type Project struct {
 	Release string `json:"release,omitempty"` // 公開先
 	Memo    string `json:"memo,omitempty"`    // メモ
 
+	Commands []Command `json:"commands,omitempty"` // 画面のボタンで動かすコマンド
+
 	Favorite bool `json:"favorite,omitempty"` // お気に入り。SetFavorite で変える
+}
+
+// Command は、プロジェクトのフォルダで動かすコマンド1つ。
+type Command struct {
+	Name string `json:"name"`    // ボタンの名前。1つのプロジェクトの中で重ならない
+	Line string `json:"command"` // 動かすもの。コマンドプロンプトに打つのと同じ1行
 }
 
 // ID はプロジェクトを指す名前(Apps/shop)。グループが違えば、同じ名前のものがあってもよい。
@@ -156,7 +164,49 @@ func (p Project) clean() (Project, error) {
 		return p, fmt.Errorf(lang.T("パスはドライブから書いてください: %s", "Use an absolute path: %s"), p.Dir)
 	}
 	p.Dir = filepath.Clean(p.Dir)
-	return p, nil
+	var err error
+	p.Commands, err = cleanCommands(p.Commands)
+	return p, err
+}
+
+// cleanCommands は、名前もコマンドも空のものを除く。使えないものがあればエラー。
+func cleanCommands(cs []Command) (out []Command, err error) {
+	for _, c := range cs {
+		c.Name, c.Line = strings.TrimSpace(c.Name), strings.TrimSpace(c.Line)
+		switch {
+		case c == Command{}:
+			continue
+		case c.Name == "":
+			return nil, fmt.Errorf(lang.T("コマンドのボタンの名前を書いてください: %s", "Enter a button name for the command: %s"), c.Line)
+		case c.Line == "":
+			return nil, fmt.Errorf(lang.T("「%s」で動かすコマンドを書いてください", "Enter the command for “%s”"), c.Name)
+		case strings.ContainsAny(c.Name+c.Line, "\r\n\x00"):
+			return nil, fmt.Errorf(lang.T("コマンドは1行で書いてください: %s", "Commands must be a single line: %s"), c.Name)
+		case slices.ContainsFunc(out, func(x Command) bool { return x.Name == c.Name }):
+			return nil, fmt.Errorf(lang.T("コマンドの名前「%s」が2つあります", "Two commands are named “%s”"), c.Name)
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// CheckCommand は、id と dir で登録してあるものに c が無いか、フォルダが見つからなければエラー。
+func CheckCommand(data, id, dir string, c Command) error {
+	ps, err := ReadProjects(data)
+	if err != nil {
+		return err
+	}
+	i := find(ps, id, dir)
+	if i < 0 {
+		return notFound(id)
+	}
+	if !slices.Contains(ps[i].Commands, c) {
+		return fmt.Errorf(lang.T("コマンド「%s」は変わっています。調べ直してください", "The command “%s” has changed. Refresh and try again"), c.Name)
+	}
+	if !isDir(dir) {
+		return noFolder(dir)
+	}
+	return nil
 }
 
 // clash は、p が登録済みの ps と一緒に登録できなければエラー。

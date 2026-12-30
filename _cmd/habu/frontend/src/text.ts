@@ -186,7 +186,11 @@ const ja = {
   undone: "元に戻しました",
 
   // プロジェクト
-  editHint: "グループ・名前・状態・概要・公開先・メモを変更する",
+  editHint: "グループ・名前・状態・概要・公開先・メモ・コマンドを変更する",
+  commandName: "ボタンの名前",
+  command: "コマンド",
+  commandAdd: "コマンドを追加",
+  commandRemove: (name: string) => (name ? `${name} を外す` : "この行を外す"),
   remove: "削除",
   removeHint: "登録を削除する",
   lastActivity: "最後に動いた日",
@@ -482,7 +486,11 @@ const en: typeof ja = {
   undo: "Undo",
   undone: "Undone",
 
-  editHint: "Edit the group, name, status, summary, publish location and notes",
+  editHint: "Edit the group, name, status, summary, publish location, notes and commands",
+  commandName: "Button name",
+  command: "Command",
+  commandAdd: "Add command",
+  commandRemove: (name) => (name ? `Remove ${name}` : "Remove this row"),
   remove: "Remove",
   removeHint: "Remove from the list",
   lastActivity: "Last activity",

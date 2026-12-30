@@ -163,6 +163,8 @@ nav p { padding: 12px 10px; font-size: 13px; color: var(--sub); }
 .opener-icon img { width: 20px; height: 20px; }
 .opener-icon b { width: 20px; border-radius: 4px; background: var(--hover); font-size: 13px; line-height: 20px; text-align: center; }
 .line-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.button.run { display: flex; align-items: center; gap: 6px; max-width: 200px; }
+.button.run svg { flex: none; fill: none; stroke: var(--soft); stroke-width: 1.3; stroke-linejoin: round; }
 .button.small { padding: 5px 10px; font-size: 12px; }
 .button:hover { background: var(--hover); }
 .button.delete { border-color: var(--delete); color: var(--danger); }
@@ -505,6 +507,9 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .edit .fields input, .fields textarea { width: 100%; }
 .edit .fields.wide { flex-direction: column; align-items: stretch; }
 .fields textarea { border: 1px solid var(--edge); border-radius: 6px; background: var(--field); padding: 5px 10px; font-size: 13px; color: var(--text); resize: vertical; }
+.commands { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; font-size: 12px; }
+.commands input { min-width: 0; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); padding: 5px 10px; font-size: 13px; color: var(--text); }
+.commands .button { grid-column: 1 / -1; justify-self: start; }
 .folder { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; font-size: 12px; }
 .edit .danger { min-width: 0; }
 .edit .buttons .delete { margin-left: auto; }

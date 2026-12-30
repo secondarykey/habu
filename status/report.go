@@ -51,6 +51,7 @@ type AppStatus struct {
 	Release      string     `json:"release"`  // 同じく公開先
 	Memo         string     `json:"memo"`     // 同じくメモ
 	Favorite     bool       `json:"favorite"` // お気に入りか
+	Commands     []Command  `json:"commands"` // 画面のボタンで動かすコマンド
 	Tech         []string   `json:"tech"`     // 使っている技術
 	Setup        *SetupInfo `json:"setup"`    // 版・ビルド・.github。フォルダが見つからなければ中は空
 	Agents       int        `json:"agents"`   // ルートの AGENTS.md のバイト数。無ければ -1
@@ -144,7 +145,7 @@ func newReport(data string, apps []*App, now time.Time) *Report {
 	var jobs []job
 	for _, a := range apps {
 		s := &AppStatus{Name: a.Name, Category: a.Cat, Dir: a.Dir, State: a.State, Summary: a.Summary,
-			Release: a.Release, Memo: a.Memo, Favorite: a.Favorite}
+			Release: a.Release, Memo: a.Memo, Favorite: a.Favorite, Commands: a.Commands}
 		s.setFiles(a)
 		r.Apps = append(r.Apps, s)
 		jobs = append(jobs, job{a, s})

@@ -1,8 +1,9 @@
-import { useId, useState, type FormEvent } from "react";
+import { Fragment, useId, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
-import type { AppStatus, Folder, Project, Report } from "../bindings/github.com/secondarykey/habu/status";
+import type { AppStatus, Command, Folder, Project, Report } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
+import { REMOVE_ICON } from "./icons";
 import { t } from "./text";
 import { chooseFolder, message, shortName, titleOf } from "./view";
 
@@ -76,13 +77,14 @@ export function Register({ folder, groups, onAdded, onCancel }: RegisterProps) {
 type EditProps = {
   app: AppStatus;
   groups: string[];
+  known: Command[]; // コマンドの候補
   onDone: (name: string, report: Report | null) => void;
   onRemoved: (name: string, report: Report | null) => void;
   onCancel: () => void;
 };
 
-/** 登録してあるアプリの、グループ・名前・フォルダと、人が書くこと(状態・概要・公開先・メモ)を変更する。登録の削除もここから */
-export function Edit({ app, groups, onDone, onRemoved, onCancel }: EditProps) {
+/** 登録してあるアプリの、グループ・名前・フォルダと、人が書くこと(状態・概要・公開先・メモ・コマンド)を変更する。登録の削除もここから */
+export function Edit({ app, groups, known, onDone, onRemoved, onCancel }: EditProps) {
   const [next, setNext] = useState<Project>({
     category: app.category,
     name: shortName(app),
@@ -91,6 +93,7 @@ export function Edit({ app, groups, onDone, onRemoved, onCancel }: EditProps) {
     summary: app.summary,
     release: app.release,
     memo: app.memo,
+    commands: app.commands,
   });
   const { busy, error, run } = useEdit();
   const [removing, setRemoving] = useState(false); // 削除してよいか聞いている
@@ -131,6 +134,7 @@ export function Edit({ app, groups, onDone, onRemoved, onCancel }: EditProps) {
         <label>{t.release}<input value={next.release} onChange={(e) => set({ release: e.target.value })} /></label>
         <label>{t.memo}<textarea rows={3} value={next.memo} onChange={(e) => set({ memo: e.target.value })} /></label>
       </div>
+      <Commands value={next.commands ?? []} known={known} onChange={(commands) => set({ commands })} />
       {error && <p className="danger wrap" role="alert">{error}</p>}
       <span className="buttons">
         <button className="button" disabled={busy}>{t.save}</button>
@@ -139,6 +143,31 @@ export function Edit({ app, groups, onDone, onRemoved, onCancel }: EditProps) {
       </span>
       {removing && createPortal(<Confirm title={t.removeTitle(titleOf(app.name))} lines={[t.removeConfirm]} action={t.remove} danger onDone={remove} onCancel={() => setRemoving(false)} />, document.body)}
     </form>
+  );
+}
+
+/** 画面のボタンで動かすコマンド。ほかのプロジェクトに書いたものを候補に出し、選んでから直せる */
+function Commands({ value, known, onChange }: { value: Command[]; known: Command[]; onChange: (v: Command[]) => void }) {
+  const list = useId();
+  const set = (i: number, change: Partial<Command>) => onChange(value.map((c, n) => (n === i ? { ...c, ...change } : c)));
+  const write = (i: number, command: string) => {
+    const same = known.find((k) => k.command === command);
+    set(i, { command, ...(same && !value[i].name && { name: same.name }) });
+  };
+  return (
+    <div className="commands">
+      {value.length > 0 && <><span className="sub">{t.commandName}</span><span className="sub">{t.command}</span><i /></>}
+      {value.map((c, i) => (
+        <Fragment key={i}>
+          <input value={c.name} onChange={(e) => set(i, { name: e.target.value })} aria-label={t.commandName} />
+          {/* 選ぶと名前も入るので、足したらここから書く */}
+          <input className="mono" value={c.command} onChange={(e) => write(i, e.target.value)} list={list} spellCheck={false} autoFocus={!c.name && !c.command} aria-label={t.command} />
+          <button type="button" className="update" onClick={() => onChange(value.filter((_, n) => n !== i))} aria-label={t.commandRemove(c.name)} title={t.commandRemove(c.name)}>{REMOVE_ICON}</button>
+        </Fragment>
+      ))}
+      <button type="button" className="button tiny" onClick={() => onChange([...value, { name: "", command: "" }])}>{t.commandAdd}</button>
+      <datalist id={list}>{[...new Set(known.map((k) => k.command))].map((x) => <option key={x} value={x} />)}</datalist>
+    </div>
   );
 }
 

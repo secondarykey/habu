@@ -4,6 +4,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -47,6 +48,11 @@ func runProgram(program, args, dir string) error {
 	}
 	go cmd.Wait()
 	return nil
+}
+
+// runCommand は、Windows のほかではまだ動かせない。
+func runCommand(line, dir string) error {
+	return errors.New(lang.T("ここではコマンドを動かせません", "Commands can't be run here"))
 }
 
 // terminal は、Windows のほかではまだ開けない。

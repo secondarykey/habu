@@ -70,3 +70,33 @@ func TestRunProgramNotInDir(t *testing.T) {
 		t.Error("動かしてしまった")
 	}
 }
+
+// 空白や & のあるフォルダで動き、" で囲んだものも && の後ろも、コマンドプロンプトに打ったとおりに動くこと
+func TestRunCommand(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "a b & c")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	t.Setenv(echoTo, out)
+	if err := runCommand(`cd . && "`+exe+`" "x y" z & exit`, dir); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for range 100 {
+		if b, err := os.ReadFile(out); err == nil {
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if want := []string{dir, "x y", "z"}; !slices.EqualFunc(got, want, strings.EqualFold) {
+		t.Errorf("%q", got)
+	}
+}

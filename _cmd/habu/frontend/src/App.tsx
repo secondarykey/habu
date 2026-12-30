@@ -301,7 +301,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
               <button className="button" onClick={register}>{t.register}</button>
             </div>
           ) : (
-            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={openers ?? []} icons={icons} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onFavorite={favorite} onEdited={onEdited} onRemoved={onRemoved} />
+            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={openers ?? []} icons={icons} groups={groups} commands={apps.flatMap((x) => x.commands ?? [])} todoEdits={todoEdits} on={on} onOpen={open} onFavorite={favorite} onEdited={onEdited} onRemoved={onRemoved} />
           )}
           {/* 絞り込みや開いたものが、プロジェクトを開いて戻っても残るように、出したまま隠す */}
           {report && apps.length > 0 && (

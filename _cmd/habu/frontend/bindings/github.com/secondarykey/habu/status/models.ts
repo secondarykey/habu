@@ -43,6 +43,11 @@ export interface AppStatus {
     "favorite": boolean;
 
     /**
+     * 画面のボタンで動かすコマンド
+     */
+    "commands": Command[] | null;
+
+    /**
      * 使っている技術
      */
     "tech": string[] | null;
@@ -87,6 +92,21 @@ export interface Branch {
 export interface Change {
     "status": string;
     "path": string;
+}
+
+/**
+ * Command は、プロジェクトのフォルダで動かすコマンド1つ。
+ */
+export interface Command {
+    /**
+     * ボタンの名前。1つのプロジェクトの中で重ならない
+     */
+    "name": string;
+
+    /**
+     * 動かすもの。コマンドプロンプトに打つのと同じ1行
+     */
+    "command": string;
 }
 
 export interface Commit {
@@ -688,6 +708,11 @@ export interface Project {
      * メモ
      */
     "memo"?: string;
+
+    /**
+     * 画面のボタンで動かすコマンド
+     */
+    "commands"?: Command[] | null;
 
     /**
      * お気に入り。SetFavorite で変える
