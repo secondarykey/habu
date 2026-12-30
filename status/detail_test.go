@@ -246,6 +246,43 @@ func TestGraphNewestTags(t *testing.T) {
 		"origin origin/main: v2-4{v2} [+4] v3-4{v3} [+4] v4-4{v4} a b c d e{main origin/main}")
 }
 
+// マージで取り込んだコミットにだけ付いたタグは、線にせず、取り込んだマージの点に出ること
+func TestGraphTagsInMerge(t *testing.T) {
+	dir := newRepo(t)
+	side := func(name, tag string) {
+		gitAt(t, dir, 1, "switch", "-q", "-c", "side")
+		commits(t, dir, name+"1", name+"2")
+		gitAt(t, dir, 1, "tag", tag)
+		commits(t, dir, name+"3")
+		gitAt(t, dir, 1, "switch", "-q", "-")
+		gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge "+name, "side")
+		gitAt(t, dir, 1, "branch", "-q", "-D", "side")
+	}
+	side("a", "v1")
+	commits(t, dir, "m4", "m5", "m6", "m7", "m8", "m9")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	wantGraph(t, detail(t, dir),
+		"origin origin/main: merge a(4){v1} [+2] m6 m7 m8 m9{main origin/main}")
+
+	// 今のブランチに無いものは、origin/main のマージの点に出る
+	gitAt(t, dir, 1, "switch", "-q", "-c", "features")
+	commits(t, dir, "f1")
+	gitAt(t, dir, 1, "switch", "-q", "main")
+	side("b", "v2")
+	gitAt(t, dir, 1, "push", "-q", "origin", "main")
+	gitAt(t, dir, 1, "switch", "-q", "features")
+	wantGraph(t, detail(t, dir),
+		"origin origin/main 0<1.4: merge b(4){origin/main main v2}",
+		"head features: merge a(4){v1} [+3] m7 m8 m9 f1*")
+
+	// そのあと今のブランチが main を取り込んでも、main のほうに出る
+	gitAt(t, dir, 1, "merge", "-q", "--no-ff", "-m", "merge main", "main")
+	commits(t, dir, "f2")
+	wantGraph(t, detail(t, dir),
+		"origin origin/main 0<1.2 0>1.4: merge b(4){origin/main main v2}",
+		"head features: merge a(4){v1} [+5] m9 f1* merge main* f2*")
+}
+
 // 取り込み済みのブランチが、点の名前か、取り込んだ所までの線で出ること
 func TestGraphMerged(t *testing.T) {
 	dir := newRepo(t)

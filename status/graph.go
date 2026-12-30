@@ -1,7 +1,8 @@
 package status
 
 // コミットのグラフ。今のブランチと origin の既定のブランチ(main)をもとにして、そこから分かれているブランチと、origin との境目が分かる分だけを出す。
-// origin の既定のブランチ(main)と新しいタグ(graphTags 個)は、どこにあるかを見失わないように、マージで取り込んだあとも線を残す。
+// origin の既定のブランチ(main)と新しいタグ(graphTags 個)は、どこにあるかを見失わないように、マージで取り込んだあとも残す。
+// タグは線にしない。どの線の上にも無いコミットのタグは、それを取り込んだマージの点に名前を出す。
 //
 // 1本の線は、そのブランチの最初の親をたどったもの(マージで取り込んだコミットは、マージの点の Commits に数える)。
 // 名前の付いた点・分かれ目・origin との境目・新しい数個だけを点にし、残りは Fold の数にまとめる。
@@ -31,7 +32,7 @@ type Graph struct {
 
 type Lane struct {
 	Name  string `json:"name"`
-	Kind  string `json:"kind"`  // head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / merged: 取り込み済みの手元のブランチ / worktree: どのブランチにも無い worktree のコミット
+	Kind  string `json:"kind"`  // head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / merged: 取り込み済みの手元のブランチ / worktree: どのブランチにも無い worktree のコミット
 	Nodes []Node `json:"nodes"` // 古い順
 	Links []Link `json:"links"` // ほかの線とのつながり
 }
@@ -184,18 +185,6 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			}
 		}
 	}
-	for _, tag := range tags {
-		h, err := commitOf(dir, "refs/tags/"+tag)
-		if err != nil {
-			return nil, err
-		}
-		if slices.ContainsFunc(merged, func(m MergedBranch) bool { return m.tip == h }) {
-			continue // 取り込み済みのブランチの線に、名前として出る
-		}
-		if err := ask(tag, "tagged", "refs/tags/"+tag, false); err != nil {
-			return nil, err
-		}
-	}
 	for _, b := range g.Unmerged {
 		if err := ask(b.Name, "branch", "refs/heads/"+b.Name, true); err != nil {
 			return nil, err
@@ -221,7 +210,7 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 	}
 	// 取り込んでいないブランチにだけあるタグの、一番新しいもの
 	for _, w := range slices.Clone(wants) {
-		if _, merged := rel.into[w.head]; merged || w.kind == "tagged" {
+		if _, merged := rel.into[w.head]; merged {
 			continue
 		}
 		tag, err := newestTag(dir, "--merged", w.head, "--no-merged", tip)
@@ -231,10 +220,14 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		if err := addTag(dir, tag, refs); err != nil {
 			return nil, err
 		}
-		if tag != "" {
-			if err := ask(tag, "tagged", "refs/tags/"+tag, false); err != nil {
-				return nil, err
-			}
+		if tag != "" && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
+		}
+	}
+	tagged := make([]string, len(tags)) // tags のコミット
+	for i, tag := range tags {
+		if tagged[i], err = commitOf(dir, "refs/tags/"+tag); err != nil {
+			return nil, err
 		}
 	}
 	mine := map[string]bool{}
@@ -319,9 +312,15 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 			for h := w.head; h != ""; h = rel.first[h] {
 				onLine[h] = true
 			}
+			back := slices.Clone(tagged)
 			for _, x := range wants {
-				if _, ok := index[x.head]; !ok && !x.always && onLine[x.head] {
-					if i, ok := rel.into[x.head]; ok {
+				if !x.always {
+					back = append(back, x.head)
+				}
+			}
+			for _, h := range back {
+				if _, ok := index[h]; !ok && onLine[h] {
+					if i, ok := rel.into[h]; ok {
 						into = max(into, i)
 					}
 				}
@@ -349,6 +348,54 @@ func graphOf(dir string, g *GitStatus) (*Graph, error) {
 		}
 		return rel.from[a.items[0].hash] < rel.from[b.items[0].hash]
 	})
+
+	// どの線の上にも無いタグは、取り込んだマージの点に付ける
+	for i, tag := range tags {
+		h := tagged[i]
+		if _, ok := index[h]; ok || shown(h) {
+			continue
+		}
+		at := ""
+		m, merged := rel.into[h]
+		if merged {
+			at = chain[m]
+		}
+		for _, b := range branches {
+			if merged && b.name != base {
+				continue
+			}
+			line := make(map[string]int, len(b.items))
+			for i, it := range b.items {
+				line[it.hash] = len(b.items) - 1 - i
+			}
+			on, err := relate(dir, line, []string{b.head})
+			if err != nil {
+				return nil, err
+			}
+			k, ok := on.into[h]
+			if !ok {
+				continue
+			}
+			x := b.items[len(b.items)-1-k].hash
+			if merged {
+				// main が取り込んだものを、今のブランチがそのあとに取り込んだときだけ、main のほうに付ける
+				if j, ok := rel.into[x]; !ok || j != m {
+					continue
+				}
+			}
+			at = x
+			break
+		}
+		if at == "" {
+			continue // 線の数の上限で出していないブランチのもの
+		}
+		if err := addTagAt(dir, tag, at, refs); err != nil {
+			return nil, err
+		}
+		if i, ok := index[at]; ok {
+			reach(i)
+		}
+	}
 
 	// 線ごとの、点にするものと、つながり(Link.Node は items の番号。Link.Lane は相手の branches の番号で、幹なら -1。Link.To は相手の items の番号で、幹なら chain の番号)
 	keeps, links := make([]map[int]bool, len(branches)), make([][]Link, len(branches))
@@ -615,11 +662,19 @@ func addTag(dir, tag string, refs map[string][]string) error {
 		return nil
 	}
 	h, err := commitOf(dir, "refs/tags/"+tag)
-	if err != nil || slices.Contains(refs[h], tag) {
+	if err != nil {
 		return err
 	}
-	s, err := gitRaw(dir, "tag", "--points-at", h, "--sort=-version:refname")
-	refs[h] = append(refs[h], strings.Fields(s)...)
+	return addTagAt(dir, tag, h, refs)
+}
+
+// addTagAt は、tag と、同じコミットに付いているタグを、at の点の名前に入れる。
+func addTagAt(dir, tag, at string, refs map[string][]string) error {
+	if slices.Contains(refs[at], tag) {
+		return nil
+	}
+	s, err := gitRaw(dir, "tag", "--points-at", "refs/tags/"+tag+"^{commit}", "--sort=-version:refname")
+	refs[at] = append(refs[at], strings.Fields(s)...)
 	return err
 }
 

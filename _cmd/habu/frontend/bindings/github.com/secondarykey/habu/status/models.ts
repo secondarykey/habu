@@ -367,7 +367,7 @@ export interface Lane {
     "name": string;
 
     /**
-     * head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / tagged: タグ / merged: 取り込み済みの手元のブランチ / worktree: どのブランチにも無い worktree のコミット
+     * head: 今のブランチ / origin: origin のブランチ / branch: 手元のブランチ / merged: 取り込み済みの手元のブランチ / worktree: どのブランチにも無い worktree のコミット
      */
     "kind": string;
 

@@ -272,7 +272,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .graph { display: flex; }
 .graph .lanes { flex: none; width: 190px; position: relative; font-size: 12px; line-height: 18px; }
 .graph .lanes > div { position: absolute; left: 0; right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.graph .origin, .graph .tagged, .graph .merged { color: var(--sub); }
+.graph .origin, .graph .merged { color: var(--sub); }
 .graph .scroll { flex: 1; min-width: 0; overflow-x: auto; }
 .graph .scroll > div { position: relative; }
 .graph svg { position: absolute; left: 0; top: 0; fill: none; stroke-width: 3; }
