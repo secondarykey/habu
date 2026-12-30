@@ -23,6 +23,7 @@ export type {
     Graph,
     Lane,
     Link,
+    MainBranch,
     MergedBranch,
     News,
     NewsCommit,

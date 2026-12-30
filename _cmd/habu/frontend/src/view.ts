@@ -1,7 +1,7 @@
 // status.Report を画面に出す形に直す。分け方(group)は Go 側で決まっていて、ここでは決めない。
 import { Dialogs } from "@wailsio/runtime";
 import type { Opener } from "../bindings/github.com/secondarykey/habu/api";
-import type { AppStatus, File, MergedBranch, Todo, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
+import type { AppStatus, File, MainBranch, MergedBranch, Todo, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
 import { t } from "./text";
 
 export type Tone = "plain" | "dirty" | "branch" | "danger";
@@ -66,13 +66,18 @@ export function splitBranches(a: AppStatus) {
   return { branches: free(unmerged(a)), done: free(merged(a)) };
 }
 
+const usedBy = (b: { worktree: string; worktreeMissing: boolean }) => (b.worktreeMissing ? t.usedByGone : t.usedBy)(b.worktree);
+
+/** 手元の main を、画面から進められない理由 */
+export const mainKept = (m: MainBranch) => (m.ahead ? t.mainAhead(m.upstream, m.ahead) : m.current ? t.mainCurrent : usedBy(m));
+
 /** 取り込み済みのブランチがどこに入っているかと、すぐには消せない理由 */
 export const whereMerged = (m: MergedBranch) =>
   t.list(
     [
       m.merges ? t.mergesOnly(m.in, m.merges) : m.commits ? t.copiedIn(m.in) : m.same ? t.sameAs(m.in) : t.isIn(m.in),
       m.notIn && t.notYetIn(m.notIn),
-      m.worktree && (m.worktreeMissing ? t.usedByGone(m.worktree) : t.usedBy(m.worktree)),
+      m.worktree && usedBy(m),
       m.refused && t.refused(m.commits ? "" : m.refused),
     ].filter((x) => !!x).map(String),
   );

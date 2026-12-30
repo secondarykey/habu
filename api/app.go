@@ -615,6 +615,25 @@ func (a *App) DeleteBranch(app, branch string) (*BranchDeleted, error) {
 	return out, nil
 }
 
+// UpdateMain は app の手元の main を、取得してある origin の既定のブランチまで進め、ブランチの欄を調べ直す。
+func (a *App) UpdateMain(app string) (*status.AppStatus, error) {
+	d, err := a.detail(app, func(s *status.AppStatus, dirs []string) (*status.Detail, error) {
+		m, from, err := status.UpdateMain(s.Dir)
+		if err != nil {
+			log.Warn("手元の main を進めませんでした", "name", app, "err", err)
+			return nil, err
+		}
+		if m != nil {
+			log.Notice("手元の main を進めました", "name", app, "branch", m.Name, "to", m.Upstream, "commits", m.Behind, "from", from)
+		}
+		return status.UpdatePart(s, status.PartBranches, dirs)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return d.App, nil
+}
+
 // Commit は1つのコミットの中身を返す。
 func (a *App) Commit(app, hash string) (*status.CommitDetail, error) {
 	s, err := a.find(app)

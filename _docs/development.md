@@ -24,6 +24,7 @@ go run ./_cmd/build.go install       # リポジトリの直下で。habu.exe �
   - `doc.go` — README などの Markdown と、そこに出る画像を読む
   - `news.go` — タグから今までに入った変更
   - `merged.go` — 取り込み済みのブランチを、消してよいか。消してよいものを消す
+  - `mainbranch.go` — 手元の `main` が `origin/main` より古いか。古ければ進める
   - `report.go` — 調べた結果(`Report`)
   - `detail.go`・`graph.go` — 1つのアプリの詳しい中身(変更したファイル・diff・コミットのグラフ)。画面だけが使う
 - `api/` — 画面が呼ぶ処理(登録・調べ直す・詳しい中身・開く・設定)。Wails には依存しない

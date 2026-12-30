@@ -337,6 +337,42 @@ func TestDeleteBranch(t *testing.T) {
 	}
 }
 
+// 手元の main を進めると、一覧からも遅れが消えること。進められなければ、一覧は変わらないこと
+func TestUpdateMain(t *testing.T) {
+	data := newData(t)
+	foo := filepath.Join(filepath.Dir(data), "tools", "foo")
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-C", foo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("add", ".")
+	git("commit", "-qm", "1")
+	git("commit", "-q", "--allow-empty", "-m", "2")
+	git("remote", "add", "origin", "https://example.invalid/foo.git")
+	git("update-ref", "refs/remotes/origin/main", "main")
+	git("reset", "-q", "--hard", "HEAD~1")
+	a := newApp(t, t.TempDir(), data, nil)
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := r.Apps[0].Git.Main; m == nil || m.Behind != 1 || !m.Current {
+		t.Fatalf("はじめ: %+v", m)
+	}
+	if _, err := a.UpdateMain("Tools/foo"); err == nil || a.State().Report.Apps[0] != r.Apps[0] {
+		t.Fatalf("使っている main: %v", err)
+	}
+	git("switch", "-q", "-c", "features")
+	s, err := a.UpdateMain("Tools/foo")
+	if err != nil || s.Git.Main != nil || a.State().Report.Apps[0] != s {
+		t.Fatalf("%+v, %v", s, err)
+	}
+}
+
 // 画面から登録したアプリが、次に調べたときに出ること。外すと消え、フォルダは残ること
 func TestProjects(t *testing.T) {
 	data := newData(t)

@@ -277,3 +277,10 @@ export function UndoTodo(id: number): $CancellablePromise<$models.TodoEdited | n
 export function Update(app: string, part: status$0.Part): $CancellablePromise<status$0.Detail | null> {
     return $Call.ByID(937217447, app, part);
 }
+
+/**
+ * UpdateMain は app の手元の main を、取得してある origin の既定のブランチまで進め、ブランチの欄を調べ直す。
+ */
+export function UpdateMain(app: string): $CancellablePromise<status$0.AppStatus | null> {
+    return $Call.ByID(3000505158, app);
+}

@@ -15,7 +15,7 @@ import OpenerIcon, { type Icons } from "./OpenerIcon";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, openerName, splitBranches, stamp, titleOf, todoPath, total, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, mainKept, merged, message, openerName, splitBranches, stamp, titleOf, todoPath, total, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const SHOW = "habu.show"; // 下に出すものを覚えておく。どのプロジェクトでも同じ
 type Show = "both" | "changes" | "todos";
@@ -65,6 +65,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const [commit, setCommit] = useState<CommitDetail | null>(null);
   const [asking, setAsking] = useState<MergedBranch | null>(null); // 消してよいか聞いているブランチ
   const [deleting, setDeleting] = useState(""); // 消しているブランチ
+  const [moving, setMoving] = useState(false); // 手元の main を進めている
   const [deleted, setDeleted] = useState<{ name: string; hash: string }[]>([]); // ここで消したブランチ。作り直せるように、画面を離れるまで出しておく
   const [show, setShow] = useState(savedShow); // 下に、未コミット・未push と TODO.md のどちらを出すか
   const [starring, setStarring] = useState(false); // お気に入りを変えている
@@ -183,6 +184,22 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
       if (shown.current) update(Part.PartGraph);
     } finally {
       if (shown.current) setDeleting("");
+    }
+  };
+
+  const updateMain = async () => {
+    setMoving(true);
+    try {
+      const next = await api.UpdateMain(app.name);
+      if (!shown.current) return;
+      if (next) onApp(next);
+      update(Part.PartGraph);
+    } catch (e) {
+      if (!shown.current) return;
+      onNotice(message(e));
+      await update(Part.PartBranches); // 前に調べたときと変わっている
+    } finally {
+      if (shown.current) setMoving(false);
     }
   };
 
@@ -325,6 +342,14 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
               <div className={"drawn" + (redrawing || graphError ? " old" : "")} ref={drawn}>
                 <Graph data={graph} merged={merged(app)} picked={picked} remote={!!g.remote} onPick={pick} />
                 {redrawing && <div className="redrawing" role="status"><i className="spinner" />{fetching ? t.fetching : t.scanning}</div>}
+              </div>
+            )}
+            {g.main && (
+              <div className={"unfresh" + (renewing ? " old" : "")} role="status">
+                <span>{t.mainBehind(g.main.name, g.main.upstream, g.main.behind)}</span>
+                {g.main.movable
+                  ? <button className="button tiny" onClick={updateMain} disabled={moving || renewing} title={t.mainUpdateHint(g.main.name, g.main.upstream)}>{t.mainUpdate}</button>
+                  : <span className="sub">{mainKept(g.main)}</span>}
               </div>
             )}
             {g.lastCommit && (

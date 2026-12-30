@@ -30,6 +30,7 @@ habu-cli todo create             # 今いるフォルダに TODO.md のひな形
 | `noGit` | Git で管理していない |
 | `error` | フォルダが見つからないか、Git の状態を調べられなかった(理由は `error`) |
 
+- `git.main` は、手元の `main` が `origin/main` より古いときだけ入る(古くなければ `null`)。`behind` は遅れているコミットの数
 - `git.merged` は取り込み済みのブランチ。`safe` なら `git branch -d` で消してよく、失われるコミットは無い。`in` は入っているブランチ
 - `git.unpushed` は origin のどのブランチにも無いコミットの数。`git.ahead` は `git.upstream` より先のコミットの数
 - origin とは、最後に取得した時点(`git.fetchedAt`)の情報で比べる。`habu-cli` は `git fetch` しない(画面の「origin をまとめて取得」か、「ブランチ」の更新ボタンでする)

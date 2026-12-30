@@ -296,6 +296,11 @@ export interface GitStatus {
     "changes": Change[] | null;
 
     /**
+     * origin の既定のブランチより古い、手元の同じ名前のブランチ。古くなければ null
+     */
+    "main": MainBranch | null;
+
+    /**
      * 今のブランチにも origin の既定のブランチにも入っていないコミットを持つ、ほかのブランチ
      */
     "unmerged": Branch[] | null;
@@ -405,6 +410,44 @@ export interface Link {
      * この線を、相手の線がマージした。そうでなければ、相手の線から分かれたか、この線が相手の線をマージした
      */
     "into": boolean;
+}
+
+/**
+ * MainBranch は、origin の既定のブランチより古い、手元の同じ名前のブランチ。
+ */
+export interface MainBranch {
+    "name": string;
+
+    /**
+     * origin の既定のブランチ
+     */
+    "upstream": string;
+
+    /**
+     * Upstream にあって、手元に無いコミットの数
+     */
+    "behind": number;
+
+    /**
+     * 手元にあって、Upstream に無いコミットの数
+     */
+    "ahead": number;
+
+    /**
+     * 今のブランチ
+     */
+    "current": boolean;
+
+    /**
+     * このブランチを使っている worktree のフォルダ
+     */
+    "worktree": string;
+    "worktreeMissing": boolean;
+
+    /**
+     * 作業中のファイルを変えずに、Upstream まで進められる
+     */
+    "movable": boolean;
 }
 
 /**

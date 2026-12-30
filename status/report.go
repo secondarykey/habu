@@ -74,6 +74,7 @@ type GitStatus struct {
 	Ahead      int            `json:"ahead"`
 	Behind     int            `json:"behind"`
 	Changes    []Change       `json:"changes"`   // 未コミットの変更
+	Main       *MainBranch    `json:"main"`      // origin の既定のブランチより古い、手元の同じ名前のブランチ。古くなければ null
 	Unmerged   []Branch       `json:"unmerged"`  // 今のブランチにも origin の既定のブランチにも入っていないコミットを持つ、ほかのブランチ
 	Merged     []MergedBranch `json:"merged"`    // 取り込み済みの、ほかのブランチ
 	Worktrees  []Worktree     `json:"worktrees"` // このフォルダのほかの作業ツリー
@@ -309,7 +310,7 @@ func gitStatus(a *App, changes []Change, touch func(time.Time)) (*GitStatus, err
 	return g, g.scanOthers(dir, touch)
 }
 
-// scanOthers は、ほかのブランチと作業ツリーを調べて g に入れる。
+// scanOthers は、ほかのブランチと作業ツリー、手元の main の遅れを調べて g に入れる。g.Branch を先に調べておくこと。
 func (g *GitStatus) scanOthers(dir string, touch func(time.Time)) error {
 	g.Unmerged, g.Merged, g.Worktrees = []Branch{}, []MergedBranch{}, []Worktree{}
 	if err := g.scanBranches(dir, touch); err != nil {
@@ -319,7 +320,7 @@ func (g *GitStatus) scanOthers(dir string, touch func(time.Time)) error {
 		return err
 	}
 	g.markWorktrees()
-	return nil
+	return g.scanMain(dir)
 }
 
 // upstreamOf は比べる相手。追跡ブランチ → origin の同じ名前 → origin の既定のブランチの順に、あるものを使う。
