@@ -132,23 +132,27 @@ export function changeLabel(status: string): string {
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** フォルダを選ぶ。取り消したら空 */
-export async function chooseFolder(title: string): Promise<string> {
+let choosing = false;
+
+/** 選ぶ画面を出す。取り消したら空。出る前に続けて押しても、2つ目は開かない */
+async function choose(options: Dialogs.OpenFileDialogOptions & { AllowsMultipleSelection?: false }): Promise<string> {
+  if (choosing) return "";
+  choosing = true;
   try {
-    return await Dialogs.OpenFile({ CanChooseDirectories: true, CanChooseFiles: false, Title: title });
+    return await Dialogs.OpenFile(options);
   } catch {
     return ""; // Windows では、取り消すとエラーになる
+  } finally {
+    choosing = false;
   }
 }
 
+/** フォルダを選ぶ。取り消したら空 */
+export const chooseFolder = (title: string) => choose({ CanChooseDirectories: true, CanChooseFiles: false, Title: title });
+
 /** プログラムを選ぶ。取り消したら空 */
-export async function chooseProgram(title: string): Promise<string> {
-  try {
-    return await Dialogs.OpenFile({ CanChooseFiles: true, Title: title, Filters: [{ DisplayName: t.programs, Pattern: "*.exe;*.cmd;*.bat;*.lnk" }] });
-  } catch {
-    return ""; // Windows では、取り消すとエラーになる
-  }
-}
+export const chooseProgram = (title: string) =>
+  choose({ CanChooseFiles: true, Title: title, Filters: [{ DisplayName: t.programs, Pattern: "*.exe;*.cmd;*.bat;*.lnk" }] });
 
 /** 「開く」ボタンの名前。はじめからあるものは、ここで決める */
 export const openerName = (o: Opener, terminal: string) =>
