@@ -4,6 +4,7 @@ import "@wailsio/runtime"; // これが無いと、タイトルバーを持っ�
 import { App as api, type State } from "../bindings/github.com/secondarykey/habu/api";
 import App from "./App";
 import DocWindow from "./DocWindow";
+import LogWindow from "./LogWindow";
 import NewsWindow from "./NewsWindow";
 import { apply } from "./Settings";
 import { setLanguage } from "./text";
@@ -30,9 +31,10 @@ window.addEventListener("keydown", (e) => {
 const query = new URLSearchParams(location.search); // main.go の read が付ける
 const name = query.get("app") ?? "";
 const doc = query.get("doc");
+const command = query.get("log");
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {doc ? <DocWindow app={name} path={doc} failure={failure} /> : query.has("news") ? <NewsWindow app={name} failure={failure} /> : <App first={first} failure={failure} />}
+    {doc ? <DocWindow app={name} path={doc} failure={failure} /> : command ? <LogWindow app={name} command={command} failure={failure} /> : query.has("news") ? <NewsWindow app={name} failure={failure} /> : <App first={first} failure={failure} />}
   </StrictMode>,
 );

@@ -1,4 +1,5 @@
 // status.Report を画面に出す形に直す。分け方(group)は Go 側で決まっていて、ここでは決めない。
+import { State as RunState, type Run } from "../bindings/github.com/secondarykey/habu/runs";
 import { Dialogs } from "@wailsio/runtime";
 import type { Opener } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, File, MainBranch, MergedBranch, Todo, TodoLine } from "../bindings/github.com/secondarykey/habu/status";
@@ -120,6 +121,15 @@ export function when(iso: string | null | undefined, now = new Date()): string {
   if (days === 1) return t.yesterday(time);
   if (d.getFullYear() === now.getFullYear()) return t.day(d);
   return t.month(d);
+}
+
+/** 成功 / 失敗(終了コード 1) */
+export const runText = (r: Run) => t.runState[r.state] + (r.state === RunState.Failed ? ` (${t.exitCode(r.code)})` : "");
+
+/** 動いていた時間 */
+export function took(r: Run): string {
+  const s = Math.max(0, Math.round((Date.parse(r.end ?? r.start) - Date.parse(r.start)) / 1000));
+  return s < 60 ? t.seconds(s) : t.minutes(Math.floor(s / 60), s % 60);
 }
 
 /** 12/26 10:55 */

@@ -3,6 +3,9 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as runs$0 from "../runs/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as status$0 from "../status/models.js";
 
 /**
@@ -18,6 +21,49 @@ export interface BranchDeleted {
      * 消したブランチがあったコミット。ここに作り直せば元に戻る
      */
     "hash": string;
+}
+
+/**
+ * CommandLog は、動かしたコマンド1回分の出力。
+ */
+export interface CommandLog {
+    "run": runs$0.Run;
+
+    /**
+     * 同じコマンドを動かしたもの。新しいほうから
+     */
+    "history": runs$0.Run[] | null;
+    "text": string;
+
+    /**
+     * 長いので、初めのほうを省いた
+     */
+    "cut": boolean;
+
+    /**
+     * 出力の見分け。変わっていなければ同じ
+     */
+    "mark": string;
+
+    /**
+     * Mark が渡されたものと同じ。Text は入らない
+     */
+    "same": boolean;
+}
+
+/**
+ * CommandRuns は、動かしたコマンドの今。
+ */
+export interface CommandRuns {
+    /**
+     * コマンドごとに、最後に動かしたもの
+     */
+    "latest": runs$0.Run[] | null;
+
+    /**
+     * Latest のうち、終わったことをまだ画面に出していないもの。1度だけ返す
+     */
+    "news": runs$0.Run[] | null;
 }
 
 /**

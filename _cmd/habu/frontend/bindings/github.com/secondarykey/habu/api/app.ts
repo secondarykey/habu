@@ -40,6 +40,20 @@ export function AddTodo(app: string, file: string, at: number, place: status$0.T
 }
 
 /**
+ * CommandLog は、app のコマンド name の出力を返す。id が空なら、最後に動かしたもの。have は前に受け取った Mark。
+ */
+export function CommandLog(app: string, name: string, id: string, have: string): $CancellablePromise<$models.CommandLog | null> {
+    return $Call.ByID(2966301759, app, name, id, have);
+}
+
+/**
+ * CommandRuns は、動かしたコマンドが今どうなっているかを返す。
+ */
+export function CommandRuns(): $CancellablePromise<$models.CommandRuns> {
+    return $Call.ByID(1963635681);
+}
+
+/**
  * Commit は1つのコミットの中身を返す。
  */
 export function Commit(app: string, hash: string): $CancellablePromise<status$0.CommitDetail | null> {
@@ -174,6 +188,13 @@ export function OpenInbox(): $CancellablePromise<void> {
 }
 
 /**
+ * OpenLog は、app のコマンド name の出力を、別のウィンドウで開く。
+ */
+export function OpenLog(app: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(1628665588, app, name);
+}
+
+/**
  * OpenNews は app の変更点を、別のウィンドウで開く。
  */
 export function OpenNews(app: string): $CancellablePromise<void> {
@@ -223,7 +244,7 @@ export function ReopenTodo(app: string, file: string, ref: status$0.TodoRef): $C
 }
 
 /**
- * RunCommand は app に登録してあるコマンド c を、別の窓で動かす。
+ * RunCommand は app に登録してあるコマンド c を、窓を出さずに動かす。終わるのは待たない(CommandRuns で分かる)。
  * 画面に出ていたものと違うコマンドを動かさないように、登録してあるものと同じか、動かす直前に確かめる。
  */
 export function RunCommand(app: string, c: status$0.Command): $CancellablePromise<void> {
@@ -263,6 +284,13 @@ export function Settings(): $CancellablePromise<$models.Settings> {
  */
 export function State(): $CancellablePromise<$models.State> {
     return $Call.ByID(3453573667);
+}
+
+/**
+ * StopCommand は、app で動かした id を止める。
+ */
+export function StopCommand(app: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(3102699319, app, id);
 }
 
 /**

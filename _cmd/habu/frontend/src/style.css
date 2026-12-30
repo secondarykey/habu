@@ -128,6 +128,7 @@ nav p { padding: 12px 10px; font-size: 13px; color: var(--sub); }
 .status button { border: 1px solid var(--edge); border-radius: 5px; padding: 0 8px; color: var(--text); }
 .status button:hover:enabled { background: var(--hover); }
 .version { margin-left: auto; }
+.status .running { display: flex; align-items: center; gap: 6px; max-width: 240px; overflow: hidden; white-space: nowrap; }
 .status .gear { display: grid; place-items: center; width: 28px; height: 24px; margin-right: -5px; border: 0; padding: 0; } /* 右は、角の大きさを変える所(18px)に掛からない位置 */
 .gear svg { fill: none; stroke: var(--sub); stroke-width: 1.3; stroke-linejoin: round; }
 .gear:hover svg, .gear[aria-expanded="true"] svg { stroke: var(--text); }
@@ -165,6 +166,12 @@ nav p { padding: 12px 10px; font-size: 13px; color: var(--sub); }
 .line-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .button.run { display: flex; align-items: center; gap: 6px; max-width: 200px; }
 .button.run svg { flex: none; fill: none; stroke: var(--soft); stroke-width: 1.3; stroke-linejoin: round; }
+.command { display: flex; min-width: 0; }
+.command .button.run:not(:last-child) { border-radius: 6px 0 0 6px; }
+.command .button.icon { display: grid; place-items: center; width: 30px; margin-left: -1px; border-radius: 0 6px 6px 0; }
+.run-mark { flex: none; fill: none; stroke: var(--sub); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.run-mark.ok { stroke: var(--safe); }
+.run-mark:is(.failed, .lost) { stroke: var(--danger); }
 .button.small { padding: 5px 10px; font-size: 12px; }
 .button:hover { background: var(--hover); }
 .button.delete { border-color: var(--delete); color: var(--danger); }
@@ -274,6 +281,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .old:not(.drawn), .drawn > * { transition: opacity .15s; }
 .old:not(.drawn), .drawn.old > :not(.redrawing) { opacity: .35; transition-delay: .15s; }
 .redrawing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; pointer-events: none; animation: appear .15s .15s backwards; }
+.spinner.small { flex: none; display: block; width: 12px; height: 12px; border-width: 2px; }
 .redrawing .spinner { width: 20px; height: 20px; }
 @keyframes appear { from { opacity: 0; } }
 .unfresh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; border-left: 3px solid var(--dirty); padding-left: 12px; font-size: 13px; overflow-wrap: anywhere; }
@@ -354,6 +362,11 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .title-text strong { margin-right: 8px; color: var(--text); }
 .titlebar .update { flex: none; margin: 0 8px 0 auto; --wails-draggable: no-drag; }
 .where { position: sticky; top: -22px; z-index: 1; display: flex; align-items: baseline; gap: 10px; margin: -12px 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); padding: 8px 0; font-size: 12px; color: var(--sub); }
+/* コマンドの出力 */
+.log { padding-top: 12px; }
+.log .news-bar { margin-bottom: 12px; }
+.log .now { display: flex; align-items: center; gap: 8px; }
+.log pre { margin: 10px 0 0; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* 変更点 */
 .news-bar { position: sticky; top: -22px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -12px 0 20px; border-bottom: 1px solid var(--line); background: var(--bg); padding: 10px 0; }
 .news-bar .end { display: flex; gap: 6px; }

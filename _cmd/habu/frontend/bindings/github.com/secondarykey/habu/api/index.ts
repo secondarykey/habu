@@ -8,6 +8,8 @@ export {
 
 export type {
     BranchDeleted,
+    CommandLog,
+    CommandRuns,
     Edited,
     Opener,
     Settings,

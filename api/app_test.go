@@ -117,39 +117,6 @@ func TestOpenTerminal(t *testing.T) {
 	}
 }
 
-// 登録してあるコマンドだけを、そのフォルダで動かすこと。調べ直さなくても、登録したらすぐ動かせること
-func TestRunCommand(t *testing.T) {
-	a := newApp(t, t.TempDir(), newData(t), nil)
-	r, err := a.Refresh()
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := status.Command{Name: "install", Line: "go run . install"}
-	if err := a.RunCommand("Tools/foo", c); err == nil {
-		t.Error("登録していないのに動かせた")
-	}
-	e, err := a.EditProject("Tools/foo", status.Project{Cat: "Tools", Name: "foo", Dir: r.Apps[0].Dir, Commands: []status.Command{c}})
-	if err != nil || !slices.Equal(e.Report.Apps[0].Commands, []status.Command{c}) || r.Apps[0].Commands != nil {
-		t.Fatalf("%+v, %v", e, err)
-	}
-	if err := a.RunCommand("Tools/foo", c); err == nil {
-		t.Error("動かし方が無いのに動かせた")
-	}
-	var ran []string
-	a.opt.RunCommand = func(line, dir string) error { ran = append(ran, line, filepath.Base(dir)); return nil }
-	if err := a.RunCommand("Tools/foo", c); err != nil || !slices.Equal(ran, []string{c.Line, "foo"}) {
-		t.Errorf("%q, %v", ran, err)
-	}
-	c.Line += " x"
-	if err := a.RunCommand("Tools/foo", c); err == nil || len(ran) != 2 {
-		t.Errorf("登録と違うものを動かした: %q, %v", ran, err)
-	}
-	d, err := a.Detail("Tools/foo")
-	if err != nil || len(d.App.Commands) != 1 {
-		t.Errorf("調べ直したら消えた: %+v, %v", d, err)
-	}
-}
-
 func TestTarget(t *testing.T) {
 	s := &status.AppStatus{Name: "a b", Dir: `/src/a b+c&d`, Git: &status.GitStatus{GitHub: "me/ab"}}
 	for where, want := range map[string]string{

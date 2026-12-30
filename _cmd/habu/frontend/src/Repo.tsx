@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { App as api, type Opener } from "../bindings/github.com/secondarykey/habu/api";
 import { Group, Part, type AppStatus, type Command, type CommitDetail, type Detail, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
+import { State as RunState, type Run } from "../bindings/github.com/secondarykey/habu/runs";
 import type { OpenIn } from "./App";
 import CommitTodo from "./CommitTodo";
 import Confirm from "./Confirm";
@@ -10,12 +11,13 @@ import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
 import { EDIT_ICON, GITHUB_ICON, RUN_ICON, STAR_ICON, UPDATE_ICON, WINDOW_ICON } from "./icons";
 import { Edit } from "./Register";
+import RunMark from "./RunMark";
 import OpenDoc from "./OpenDoc";
 import OpenerIcon, { type Icons } from "./OpenerIcon";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, mainKept, merged, message, openerName, splitBranches, stamp, titleOf, todoPath, total, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, mainKept, merged, message, openerName, runText, splitBranches, stamp, titleOf, todoPath, total, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const SHOW = "habu.show"; // 下に出すものを覚えておく。どのプロジェクトでも同じ
 type Show = "both" | "changes" | "todos";
@@ -37,13 +39,16 @@ type Props = {
   todoEdits: number; // TODO.md を書き換えた回数。変わったら、未コミットも調べ直す
   on: OnTodo;
   onOpen: OpenIn;
+  runs: Run[]; // このプロジェクトで、コマンドごとに最後に動かしたもの
+  onRun: (c: Command) => void;
+  onLog: (command: string) => void;
   onFavorite: (name: string, value: boolean) => Promise<void>;
   onEdited: (name: string, report: Report | null) => void;
   onRemoved: (name: string, report: Report | null) => void;
 };
 
 // 1つのリポジトリ。アプリを切り替えるたびに作り直される(App.tsx の key)。
-export default function Repo({ app, generated, terminal, openers, icons, groups, commands, todoEdits, on, onOpen, onFavorite, onEdited, onRemoved }: Props) {
+export default function Repo({ app, generated, terminal, openers, icons, groups, commands, todoEdits, on, onOpen, runs, onRun, onLog, onFavorite, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [comparing, setComparing] = useState(false); // 「ブランチ」を開いている。グラフは、開いているときだけ調べる
@@ -213,9 +218,6 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     await onFavorite(app.name, !app.favorite);
     if (shown.current) setStarring(false);
   };
-  const runCommand = (c: Command) => {
-    api.RunCommand(app.name, c).catch((e) => onNotice(message(e)));
-  };
   const starHint = (app.favorite ? t.unfavorite : t.favorite)(titleOf(app.name));
 
   const edited = (name: string, next: Report | null) => {
@@ -269,9 +271,16 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
           </div>
         </div>
         <div className="buttons">
-          {(app.commands ?? []).map((c) => (
-            <button key={c.name} className="button run" onClick={() => runCommand(c)} title={c.command}>{RUN_ICON}<span className="line">{c.name}</span></button>
-          ))}
+          {(app.commands ?? []).map((c) => {
+            const r = runs.find((x) => x.name === c.name);
+            const hint = r && `${runText(r)} ${when(r.end ?? r.start)}\n${t.openLog(c.name)}`;
+            return (
+              <span key={c.name} className="command">
+                <button className="button run" onClick={() => onRun(c)} disabled={r?.state === RunState.Running} title={c.command}>{RUN_ICON}<span className="line">{c.name}</span></button>
+                {r && <button className="button icon" onClick={() => onLog(c.name)} aria-label={hint} title={hint}><RunMark state={r.state} /></button>}
+              </span>
+            );
+          })}
           {openers.filter((o) => o.id !== "terminal" || terminal).map((o) => {
             const name = openerName(o, terminal);
             return <button key={o.id} className="button icon" onClick={() => onOpen(app.name, o.id)} aria-label={t.openIn(name)} title={t.openIn(name)}><OpenerIcon id={o.id} name={name} icons={icons} /></button>;

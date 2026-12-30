@@ -18,6 +18,7 @@ import (
 
 	"github.com/secondarykey/habu/lang"
 	"github.com/secondarykey/habu/log"
+	"github.com/secondarykey/habu/runs"
 	"github.com/secondarykey/habu/status"
 )
 
@@ -28,7 +29,6 @@ type Options struct {
 	Open         func(string) error                       // URL かフォルダを、OS で関連付けられたもので開く
 	Terminal     func(dir string) error                   // フォルダでターミナルを開く。無ければ画面にボタンを出さない
 	Run          func(program, args, dir string) error    // 足したプログラムを dir で動かす。args の DirMark は dir にする
-	RunCommand   func(line, dir string) error             // 1行のコマンドを、新しいターミナルの窓を開いて dir で動かす。終わるのは待たない
 	TerminalName string                                   // ターミナルの名前(Git Bash など)。空なら「ターミナル」
 	Icon         func(id, program string) ([]byte, error) // 「開く」ボタンのアイコン(PNG)。id と program は Opener のもの
 	LogErr       error                                    // ログを残す準備ができなかった理由。画面で知らせる
@@ -36,6 +36,7 @@ type Options struct {
 	OnSettings   func(Settings)                           // 設定が変わったときに呼ぶ
 	OpenDoc      func(app, path string)                   // Markdown を、別のウィンドウで開く
 	OpenNews     func(app string)                         // タグから今までの変更点を、別のウィンドウで開く
+	OpenLog      func(app, command string)                // コマンドの出力を、別のウィンドウで開く
 	Cache        string                                   // 前に調べた結果を置くフォルダ(既定: OS のキャッシュフォルダの habu)
 }
 
@@ -56,6 +57,8 @@ type App struct {
 
 	icon  sync.Mutex        // アイコンを同時に2つ取り出さない(Windows がエクスプローラーに全アイコンの読み直しを知らせ、デスクトップが点滅する)
 	icons map[string]string // 取り出したアイコン。Opener の ID と Program から、画像のデータ URL。icon で守る
+
+	runs *runs.Runs // 動かしたコマンド
 
 	undo   *todoUndo // 最後の TODO.md の書き換え。mu で守る
 	undoID int
@@ -100,7 +103,7 @@ func New(opt Options) (_ *App, err error) {
 		}
 		opt.Cache = filepath.Join(d, "habu")
 	}
-	a := &App{opt: opt, icons: map[string]string{}}
+	a := &App{opt: opt, icons: map[string]string{}, runs: runs.Open(filepath.Join(opt.Data, RunsDir))}
 	a.loadSettings()
 	var c cached
 	if err := readJSON(a.cacheFile(), &c); err != nil {
@@ -696,27 +699,6 @@ func (a *App) Open(app, where string) error {
 		return err
 	}
 	return a.opt.Open(t)
-}
-
-// RunCommand は app に登録してあるコマンド c を、別の窓で動かす。
-// 画面に出ていたものと違うコマンドを動かさないように、登録してあるものと同じか、動かす直前に確かめる。
-func (a *App) RunCommand(app string, c status.Command) error {
-	s, err := a.find(app)
-	if err != nil {
-		return err
-	}
-	if err := status.CheckCommand(a.opt.Data, s.Name, s.Dir, c); err != nil {
-		return err
-	}
-	if a.opt.RunCommand == nil {
-		return errors.New(lang.T("ここではコマンドを動かせません", "Commands can't be run here"))
-	}
-	if err := a.opt.RunCommand(c.Line, s.Dir); err != nil {
-		log.Warn("コマンドを動かせませんでした", "name", s.Name, "command", c.Name, "err", err)
-		return err
-	}
-	log.Notice("コマンドを動かしました", "name", s.Name, "command", c.Name)
-	return nil
 }
 
 func target(s *status.AppStatus, where string) (string, error) {

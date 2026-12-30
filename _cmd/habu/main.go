@@ -59,13 +59,13 @@ func run() int {
 	paint := func() {} // ウィンドウの地の色を、今のテーマに合わせる
 	var openDoc func(app, path string)
 	var openNews func(app string)
+	var openLog func(app, command string)
 	svc, err := api.New(api.Options{
 		Data:         *data,
 		Version:      displayVersion(),
 		Open:         openExternal,
 		Terminal:     openTerminal,
 		Run:          runProgram,
-		RunCommand:   runCommand,
 		Icon:         func(id, program string) ([]byte, error) { return openerIcon(id, program, terminalIcon) },
 		TerminalName: terminalName,
 		LogErr:       logErr,
@@ -73,6 +73,7 @@ func run() int {
 		OnSettings:   func(api.Settings) { paint() },
 		OpenDoc:      func(app, path string) { openDoc(app, path) },
 		OpenNews:     func(app string) { openNews(app) },
+		OpenLog:      func(app, command string) { openLog(app, command) },
 	})
 	if err != nil {
 		log.Error("起動できません", "err", err)
@@ -147,6 +148,7 @@ func run() int {
 	}
 	openDoc = func(name, path string) { read(path, url.Values{"app": {name}, "doc": {path}}) }
 	openNews = func(name string) { read(name, url.Values{"app": {name}, "news": {"1"}}) }
+	openLog = func(name, command string) { read(command, url.Values{"app": {name}, "log": {command}}) }
 	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { paint() })
 	if err := app.Run(); err != nil {
 		log.Error("異常終了", "err", err)

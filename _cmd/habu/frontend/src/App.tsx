@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import { App as api, type Settings as Values, type State, type TodoEdited } from "../bindings/github.com/secondarykey/habu/api";
-import { Group, type AppStatus, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
+import { State as RunState, type Run } from "../bindings/github.com/secondarykey/habu/runs";
+import { Group, type AppStatus, type Command, type Folder, type Project, type Report } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
 import { Register } from "./Register";
 import type { Icons } from "./OpenerIcon";
 import Repo from "./Repo";
+import RunMark from "./RunMark";
 import Settings, { apply } from "./Settings";
 import Sidebar from "./Sidebar";
 import Split from "./Split";
@@ -14,13 +16,16 @@ import Titlebar from "./Titlebar";
 import type { OnTodo } from "./TodoList";
 import Todos from "./Todos";
 import Work from "./Work";
-import { chooseFolder, message, stamp, titleOf, todoCount } from "./view";
+import { baseName, chooseFolder, message, runText, stamp, titleOf, todoCount } from "./view";
 
 const UNDO_TIME = 15000; // 「元に戻す」を出しておく時間
+const RUN_POLL = 1000; // 動いているコマンドを見に行く間隔(ミリ秒)
 const FETCHES = 8; // origin をまとめて取得するときに、同時に取得する数
 
 const GEAR =
   "M6.8 3.1L6.9 1.1L9.1 1.1L9.2 3.1L10.6 3.7L12.1 2.3L13.7 3.9L12.3 5.4L12.9 6.8L14.9 6.9L14.9 9.1L12.9 9.2L12.3 10.6L13.7 12.1L12.1 13.7L10.6 12.3L9.2 12.9L9.1 14.9L6.9 14.9L6.8 12.9L5.4 12.3L3.9 13.7L2.3 12.1L3.7 10.6L3.1 9.2L1.1 9.1L1.1 6.9L3.1 6.8L3.7 5.4L2.3 3.9L3.9 2.3L5.4 3.7Z";
+
+const sameCommand = (a: Run, b: Run) => a.dir === b.dir && a.name === b.name;
 
 export type OpenIn = (app: string, where: string) => void; // where は Opener の id か "github"
 
@@ -48,10 +53,15 @@ export default function App({ first, failure }: { first: State | null; failure: 
   const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null); // origin をまとめて取得している
   const [failures, setFailures] = useState<Failure[]>([]); // まとめて取得したときに、取得できなかったもの
 
+  const [runs, setRuns] = useState<Run[]>([]); // コマンドごとに、最後に動かしたもの
+  const [broken, setBroken] = useState<Run[]>([]); // 失敗して、まだログを見ていないもの
+  const [ran, setRan] = useState(0); // コマンドを動かした回数
+
   const busy = useRef(false);
   const again = useRef(false); // 調べている間に登録が変わったので、終わったらもう一度調べる
   const added = useRef(""); // 登録したばかりのアプリ。調べ終わったら開く
   const main = useRef<HTMLElement>(null);
+  const shown = useRef((dir: string) => dir); // フォルダから、画面に出す名前
   const gear = useRef<HTMLButtonElement>(null);
   const asked = useRef<HTMLElement>(null); // 聞くのをやめたときに戻る所
 
@@ -99,6 +109,43 @@ export default function App({ first, failure }: { first: State | null; failure: 
     const timer = setTimeout(() => setUndo(null), UNDO_TIME);
     return () => clearTimeout(timer);
   }, [undo]);
+
+  // コマンドは画面とは別に動くので、終わったかどうかを見に行く。Habu を閉じている間に終わったものも、ここで分かる
+  const running = runs.filter((r) => r.state === RunState.Running);
+  const watching = running.length > 0;
+  useEffect(() => {
+    if (!first) return;
+    const look = () => {
+      api.CommandRuns().then((x) => {
+        setRuns(x.latest ?? []);
+        const news = x.news ?? [];
+        if (!news.length) return;
+        const bad = news.filter((r) => r.state !== RunState.OK);
+        setBroken((old) => [...old.filter((o) => !news.some((r) => sameCommand(o, r))), ...bad]);
+        const ok = news.find((r) => r.state === RunState.OK);
+        if (ok) setNotice(t.ranOK(shown.current(ok.dir), ok.name));
+      }).catch((e) => setNotice(message(e)));
+    };
+    look();
+    if (!watching) return;
+    const timer = setInterval(look, RUN_POLL);
+    return () => clearInterval(timer);
+  }, [first, watching, ran]);
+  const run = async (app: AppStatus, c: Command) => {
+    try {
+      await api.RunCommand(app.name, c);
+      setBroken((old) => old.filter((r) => !(r.dir === app.dir && r.name === c.name)));
+    } catch (e) {
+      setNotice(message(e));
+    }
+    setRan((n) => n + 1);
+  };
+  const openLog = (dir: string, name: string) => {
+    const a = apps.find((x) => x.dir === dir);
+    if (!a) return;
+    api.OpenLog(a.name, name).catch((e) => setNotice(message(e)));
+    setBroken((old) => old.filter((r) => !(r.dir === dir && r.name === name)));
+  };
 
   const openers = settings?.openers;
   useEffect(() => {
@@ -254,6 +301,11 @@ export default function App({ first, failure }: { first: State | null; failure: 
     rescan();
   };
   const apps = (report?.apps ?? []).filter((a) => a !== null);
+  // 登録を外したものは、フォルダの名前で出す
+  shown.current = (dir) => {
+    const a = apps.find((x) => x.dir === dir);
+    return a ? titleOf(a.name) : baseName(dir);
+  };
   const withOrigin = apps.filter((a) => a.git?.remote);
   const found = report?.found ?? [];
   const app = apps.find((a) => a.name === selected);
@@ -301,7 +353,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
               <button className="button" onClick={register}>{t.register}</button>
             </div>
           ) : (
-            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={openers ?? []} icons={icons} groups={groups} commands={apps.flatMap((x) => x.commands ?? [])} todoEdits={todoEdits} on={on} onOpen={open} onFavorite={favorite} onEdited={onEdited} onRemoved={onRemoved} />
+            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={openers ?? []} icons={icons} groups={groups} commands={apps.flatMap((x) => x.commands ?? [])} todoEdits={todoEdits} on={on} onOpen={open} runs={runs.filter((r) => r.dir === app.dir)} onRun={(c) => run(app, c)} onLog={(name) => openLog(app.dir, name)} onFavorite={favorite} onEdited={onEdited} onRemoved={onRemoved} />
           )}
           {/* 絞り込みや開いたものが、プロジェクトを開いて戻っても残るように、出したまま隠す */}
           {report && apps.length > 0 && (
@@ -341,6 +393,9 @@ export default function App({ first, failure }: { first: State | null; failure: 
             <button onClick={() => ask("fetch")} disabled={!!fetching || !!folder || setting} title={t.fetchAllHint}>{t.fetchAll}</button>
           </>
         )}
+        {running.map((r) => (
+          <button key={r.id} className="running" onClick={() => openLog(r.dir, r.name)} title={t.openLog(r.name)}><RunMark state={r.state} />{shown.current(r.dir)} {r.name}</button>
+        ))}
         <span className="version">{first?.version}</span>
         {settings && (
           <button ref={gear} className="gear" aria-label={t.settings} title={t.settings} aria-expanded={setting} disabled={!!folder || !!asking} onClick={() => (setting ? closeSettings() : setSetting(true))}>
@@ -350,6 +405,13 @@ export default function App({ first, failure }: { first: State | null; failure: 
       </footer>
 
       <div className="notices">
+        {broken.map((r) => (
+          <div key={r.id} className="notice" role="alert">
+            {t.ranFailed(shown.current(r.dir), r.name, runText(r))}
+            {apps.some((a) => a.dir === r.dir) && <button className="link" onClick={() => openLog(r.dir, r.name)}>{t.log}</button>}
+            <button className="link" onClick={() => setBroken((old) => old.filter((x) => x !== r))}>{t.close}</button>
+          </div>
+        ))}
         {notice && <div className="notice" role="alert">{notice}</div>}
         {undo && <div key={undo.id} className="notice" role="status">{undo.done}<button className="link" onClick={() => undoTodo(undo.id)}>{t.undo}</button></div>}
       </div>
