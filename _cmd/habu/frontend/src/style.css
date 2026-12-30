@@ -299,7 +299,9 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .diff p { padding: 2px 12px; font-family: "BIZ UDPGothic", "Yu Gothic UI", sans-serif; color: var(--sub); }
 .diff p.danger { color: var(--danger); }
 .columns { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; align-items: start; }
-.columns > div { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.columns.one { grid-template-columns: minmax(0, 1fr); }
+.columns > div:not([hidden]) { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.shows { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: -12px; }
 .columns .heading { margin-bottom: 6px; }
 .columns .heading.closed { margin-bottom: 0; }
 /* 開け閉めする見出し。印は左の余白に出し、ほかの見出しと文字の左をそろえる */

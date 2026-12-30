@@ -16,6 +16,13 @@ import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } 
 import { Name } from "./Work";
 import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, merged, message, openerName, stamp, titleOf, todoPath, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
+const SHOW = "habu.show"; // 下に出すものを覚えておく。どのプロジェクトでも同じ
+type Show = "both" | "changes" | "todos";
+const savedShow = (): Show => {
+  const s = localStorage.getItem(SHOW);
+  return s === "changes" || s === "todos" ? s : "both";
+};
+
 const OLD_FETCH = 7 * 24 * 60 * 60 * 1000; // これより前の origin と比べているときは、色を付けて知らせる
 
 type Props = {
@@ -55,6 +62,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const [asking, setAsking] = useState<MergedBranch | null>(null); // 消してよいか聞いているブランチ
   const [deleting, setDeleting] = useState(""); // 消しているブランチ
   const [deleted, setDeleted] = useState<{ name: string; hash: string }[]>([]); // ここで消したブランチ。作り直せるように、画面を離れるまで出しておく
+  const [show, setShow] = useState(savedShow); // 下に、未コミット・未push と TODO.md のどちらを出すか
   const turn = useRef(0); // 後から頼んだものだけを使う
   const shown = useRef(true); // まだこのアプリを出しているか
 
@@ -154,6 +162,11 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     } finally {
       if (shown.current) setDeleting("");
     }
+  };
+
+  const choose = (next: Show) => {
+    localStorage.setItem(SHOW, next);
+    setShow(next);
   };
 
   const edited = (name: string, next: Report | null) => {
@@ -342,21 +355,28 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
         document.body,
       )}
 
-      <div className="columns">
-        <div>
+      <div className="shows" role="group" aria-label={t.shows}>
+        {([["both", t.showBoth], ["changes", t.showChanges], ["todos", "TODO"]] as [Show, string][]).map(([x, label]) => (
+          <button key={x} className="chip" aria-pressed={show === x} onClick={() => choose(x)}>{label}</button>
+        ))}
+      </div>
+
+      {/* 書きかけの課題が残るように、出したまま隠す */}
+      <div className={"columns" + (show === "both" ? "" : " one")}>
+        <div hidden={show === "todos"} key={show === "changes" ? "changes" : "both"}>
           {g && (detail || !error) && (
-            <Fold title={t.uncommitted} tone={(detail ? work : g.changes ?? []).length ? "dirty" : ""} summary={<span>{!detail ? t.scanning : work.length ? total(work) : t.none}</span>} action={updateButton(Part.PartWork, t.updateWork)}>
+            <Fold title={t.uncommitted} opened={show === "changes"} tone={(detail ? work : g.changes ?? []).length ? "dirty" : ""} summary={<span>{!detail ? t.scanning : work.length ? total(work) : t.none}</span>} action={updateButton(Part.PartWork, t.updateWork)}>
               {work.length > 0 && <Files app={app.name} source="work" files={work} version={version} />}
             </Fold>
           )}
           {g && (detail ? detail.pushes : !error && unpushed(app) > 0) && (
-            <Fold title={t.unpushed} tone="push" summary={<span>{!detail ? t.scanning : push.length ? total(push) : t.noFileDiff}</span>}>
+            <Fold title={t.unpushed} opened={show === "changes"} tone="push" summary={<span>{!detail ? t.scanning : push.length ? total(push) : t.noFileDiff}</span>}>
               {push.length > 0 && <Files app={app.name} source="push" files={push} version={version} />}
             </Fold>
           )}
           {!g && app.group === Group.NoGit && <p className="none">{t.notInGit}</p>}
         </div>
-        <div>
+        <div hidden={show === "changes"}>
           {noTodo && (
             <Fold title="TODO.md" path={todos.length ? titleOf(app.name) : ""} opened={!todos.length} summary={<span>{t.none}</span>} action={updateButton(Part.PartTodos, t.updateTodos)}>
               {app.group !== Group.Error && <AddTodo app={app} on={on} />}
