@@ -155,6 +155,12 @@ export default function App({ first, failure }: { first: State | null; failure: 
     setUndo(e.undo ? { id: e.undo, done: [done, e.added && t.todoStaged, e.note].filter(Boolean).join(t.sentence) } : null);
     setNotice("");
   }, [update]);
+  const onCommitted = useCallback((app: AppStatus | null, done: string) => {
+    again.current = true; // 調べている途中のものは、コミットする前のものかもしれない
+    if (app) update(app);
+    setUndo(null); // コミットが元に戻るように見えないようにする
+    setNotice(done);
+  }, [update]);
   const favorite = async (name: string, value: boolean) => {
     try {
       const a = await api.SetFavorite(name, value);
@@ -174,7 +180,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
       setNotice(message(e));
     }
   };
-  const on: OnTodo = { onApp: update, onEdited: onTodo, onNotice: setNotice };
+  const on: OnTodo = { onApp: update, onEdited: onTodo, onCommitted, onNotice: setNotice };
   const open: OpenIn = (app, where) => {
     api.Open(app, where).catch((e) => setNotice(message(e)));
   };

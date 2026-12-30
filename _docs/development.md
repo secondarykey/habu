@@ -20,6 +20,7 @@ go run ./_cmd/build.go install       # リポジトリの直下で。habu.exe �
   - `nested.go` — アプリの中の別のリポジトリを探す
   - `scan.go`・`git.go`・`todo.go`・`setup.go` — 1つのアプリを調べる
   - `todoedit.go` — `TODO.md` の課題を1つだけ書き換える
+  - `todocommit.go` — `TODO.md` だけをコミットする
   - `doc.go` — README などの Markdown と、そこに出る画像を読む
   - `merged.go` — 取り込み済みのブランチを、消してよいか。消してよいものを消す
   - `report.go` — 調べた結果(`Report`)

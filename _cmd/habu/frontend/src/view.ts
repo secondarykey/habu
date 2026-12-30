@@ -51,6 +51,12 @@ export const folderOf = (a: AppStatus, todo: Todo) => (todo.label === a.name ? "
 /** TODO.md の、アプリのフォルダからの相対 */
 export const todoPath = (a: AppStatus, todo: Todo) => folderOf(a, todo) + baseName(todo.file);
 
+/** コミットしていない変更が TODO.md にあるか。git status のパスも、アプリのフォルダからの相対 */
+export const uncommittedTodo = (a: AppStatus, todo: Todo) => {
+  const path = todoPath(a, todo).toLowerCase();
+  return changes(a).some((c) => c.path.toLowerCase() === path);
+};
+
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** 今のブランチのほかの手元のブランチを、worktree で使っているもの(その worktree と一緒に出す)と、残りに分ける */

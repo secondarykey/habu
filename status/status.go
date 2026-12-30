@@ -2,7 +2,8 @@
 //
 // 画面も `habu-cli status` も、ここで調べた同じ結果から作る。アプリのファイルで書き換えるのは、
 // 画面で直した TODO.md の行だけ(todoedit.go)。Git は、新しく作った TODO.md を
-// git add するだけ(todoadd.go)。
+// git add し(todoadd.go)、頼まれたときに TODO.md だけをコミットし(todocommit.go)、
+// 消してよいブランチを消す(merged.go)だけ。
 //
 //	apps, err := status.Load(data)       // 全アプリの Git と課題
 //	report := status.NewReport(data, apps) // 作業中のもの・枝・worktree まで調べて、JSON にできる形にする

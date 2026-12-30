@@ -178,6 +178,8 @@ const ja = {
   todoReopened: "済みを取り消しました",
   todoDone: (n: number) => `済み ${n} 件`,
   todoRemoved: "課題を消しました",
+  todoCommit: (path: string) => `${path} をコミットする`,
+  todoCommitted: (path: string, hash: string) => `${path} をコミットしました(${hash})`,
   undo: "元に戻す",
   undone: "元に戻しました",
 
@@ -449,6 +451,8 @@ const en: typeof ja = {
   todoReopened: "Marked as not done",
   todoDone: (n) => `${n} done`,
   todoRemoved: "To-do deleted",
+  todoCommit: (path) => `Commit ${path}`,
+  todoCommitted: (path, hash) => `Committed ${path} (${hash})`,
   undo: "Undo",
   undone: "Undone",
 

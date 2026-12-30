@@ -397,7 +397,47 @@ func (a *App) editTodo(app, file, done string, edit func() (*status.TodoChange, 
 		if out.Note != "" {
 			log.Warn("TODO.md: "+out.Note, "name", app)
 		}
-		return status.UpdatePart(s, status.PartTodos, dirs)
+		d, err := status.UpdatePart(s, status.PartTodos, dirs)
+		if err != nil || d.App.Git == nil {
+			return d, err
+		}
+		// コミットしていない TODO.md かどうかも変わる。調べられなくても、書き換えたことは伝える
+		if w, err := status.UpdatePart(d.App, status.PartWork, dirs); err == nil {
+			return w, nil
+		}
+		return d, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.App = d.App
+	return out, nil
+}
+
+// TodoCommitted は CommitTodo の結果。
+type TodoCommitted struct {
+	App  *status.AppStatus `json:"app"`  // 調べ直した状態
+	Hash string            `json:"hash"` // 作ったコミット
+}
+
+// CommitTodo は app の TODO.md の1つだけをコミットし、app を調べ直す。ほかの変更はそのままで、push はしない。
+func (a *App) CommitTodo(app, file string) (*TodoCommitted, error) {
+	out := &TodoCommitted{}
+	d, err := a.detail(app, func(s *status.AppStatus, dirs []string) (*status.Detail, error) {
+		if err := checkTodo(s, file); err != nil {
+			return nil, err
+		}
+		hash, err := status.CommitTodo(file)
+		if err != nil {
+			log.Warn("TODO.md をコミットしませんでした", "name", app, "err", err)
+			return nil, err
+		}
+		log.Notice("TODO.md をコミットしました", "name", app, "hash", hash)
+		out.Hash = hash
+		a.mu.Lock()
+		a.edits++ // 全部を調べている途中なら、コミットする前のものかもしれない
+		a.mu.Unlock()
+		return &status.Detail{App: status.Rescan(s, dirs)}, nil
 	})
 	if err != nil {
 		return nil, err

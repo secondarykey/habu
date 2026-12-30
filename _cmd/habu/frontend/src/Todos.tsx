@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/status";
+import CommitTodo from "./CommitTodo";
 import OpenDoc from "./OpenDoc";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, inside, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { doingTodos, folderOf, message, titleOf, todoCount, todoPath } from "./view";
+import { doingTodos, folderOf, message, titleOf, todoCount, todoPath, uncommittedTodo } from "./view";
 
 const FIRST = 8; // 1つの TODO.md で、はじめに出す数
 
@@ -32,7 +33,8 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
     .map((app) => ({ app, at: Date.parse(app.lastActivity ?? "0") }))
     .sort((a, b) => rank(a.app) - rank(b.app) || b.at - a.at)
     .flatMap(({ app }) => (app.todos ?? []).map((todo) => ({ app, todo, items: pick(app, todo, words) })));
-  const listed = files.filter((f) => f.items.length > 0);
+  // 最後の課題を済みにしても、コミットするまでは出しておく
+  const listed = files.filter((f) => f.items.length > 0 || (!words.length && !f.todo.free && uncommittedTodo(f.app, f.todo)));
   const free = words.length ? [] : files.filter((f) => f.todo.free);
   const total = apps.reduce((n, a) => n + todoCount(a), 0);
   const shown = listed.reduce((n, f) => n + f.items.length, 0);
@@ -92,7 +94,7 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
               <li key={todo.file}>
                 <button className="link" onClick={() => onSelect(app.name)}><Name app={app} /></button>
                 <Sub app={app} todo={todo} />
-                <span className="end"><OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={onNotice} /></span>
+                <span className="end buttons"><CommitTodo app={app} todo={todo} on={on} /><OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={onNotice} /></span>
               </li>
             ))}
           </ul>
@@ -123,6 +125,7 @@ function TodoFile({ app, todo, items, all, words, on, onSelect }: FileProps) {
         {listless(todo) && <span className="dirty" title={t.freeHint}>{t.free}</span>}
         <span className="end buttons">
           {editable(todo) && <button className="button tiny" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t.todoAdd}</button>}
+          <CommitTodo app={app} todo={todo} on={on} />
           <OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={on.onNotice} />
         </span>
       </div>

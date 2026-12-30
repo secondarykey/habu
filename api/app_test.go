@@ -517,6 +517,46 @@ func TestEditTodo(t *testing.T) {
 	}
 }
 
+// 直した TODO.md が未コミットに出て、コミットするとその1つだけが消えること
+func TestCommitTodo(t *testing.T) {
+	a := newApp(t, t.TempDir(), newData(t), nil)
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const app = "Tools/foo"
+	todo, dir := r.Apps[0].Todos[0], r.Apps[0].Dir
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.name", "t"}, {"config", "user.email", "t@example.com"}, {"config", "commit.gpgsign", "false"}, {"add", "."}, {"commit", "-q", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	write(t, filepath.Join(dir, "a.txt"), "a\n")
+	if _, err := a.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	paths := func(s *status.AppStatus) (out []string) {
+		for _, c := range s.Git.Changes {
+			out = append(out, c.Path)
+		}
+		return
+	}
+	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, status.TodoText{Title: "変えた"})
+	if err != nil || !slices.Equal(paths(set.App), []string{"TODO.md", "a.txt"}) {
+		t.Fatalf("%+v, %v", set, err)
+	}
+	if _, err := a.CommitTodo(app, filepath.Join(dir, "a.txt")); err == nil {
+		t.Error("TODO.md ではないものをコミットした")
+	}
+	done, err := a.CommitTodo(app, todo.File)
+	if err != nil || !slices.Equal(paths(done.App), []string{"a.txt"}) || done.Hash == "" || done.App.Git.LastCommit.Hash != done.Hash {
+		t.Fatalf("%+v, %v", done, err)
+	}
+	if got := paths(a.State().Report.Apps[0]); !slices.Equal(got, []string{"a.txt"}) {
+		t.Errorf("前の結果に入っていない: %v", got)
+	}
+}
+
 // 設定が残り、言語が変わると Go で作る文も変わること。読めない設定や知らない値は既定にすること
 func TestSettings(t *testing.T) {
 	t.Cleanup(func() { lang.Set(lang.Japanese) })

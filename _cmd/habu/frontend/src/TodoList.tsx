@@ -12,6 +12,7 @@ type TodoFields = Pick<TodoPlace, "hasDetail" | "hasDocs">; // 課題の名前�
 export type OnTodo = {
   onApp: (app: AppStatus) => void;
   onEdited: (edited: TodoEdited, done: string) => void; // done は、何をしたかを知らせる文
+  onCommitted: (app: AppStatus | null, done: string) => void;
   onNotice: (text: string) => void;
 };
 

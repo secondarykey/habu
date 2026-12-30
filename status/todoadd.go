@@ -1,6 +1,6 @@
 package status
 
-// 新しく作った TODO.md を、Git に入れ忘れないように git add する。コミットはしない。
+// 新しく作った TODO.md を、Git に入れ忘れないように git add する。コミットするのは todocommit.go。
 
 import (
 	"errors"

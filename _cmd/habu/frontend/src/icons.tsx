@@ -5,6 +5,8 @@ export const WINDOW_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path
 export const UP_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 13V3.5M4 7.5L8 3.5L12 7.5" /></svg>;
 export const DOWN_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 3V12.5M4 8.5L8 12.5L12 8.5" /></svg>;
 export const REMOVE_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4L12 12M12 4L4 12" /></svg>;
+/** コミット */
+export const COMMIT_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M1.5 8H5M11 8H14.5" /><circle cx="8" cy="8" r="3" /></svg>;
 /** お気に入り。入れたものは style.css で塗りつぶす */
 export const STAR_ICON = <svg width="18" height="18" viewBox="0 0 16 16"><path d="M8 1.9L9.85 5.75L14.1 6.3L11 9.25L11.75 13.5L8 11.45L4.25 13.5L5 9.25L1.9 6.3L6.15 5.75Z" /></svg>;
 // @primer/octicons の mark-github(MIT License)
