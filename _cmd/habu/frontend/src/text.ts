@@ -109,6 +109,9 @@ const ja = {
   // ツリー
   projects: "プロジェクト",
   register: "プロジェクトの登録",
+  favorites: "お気に入り",
+  favorite: (name: string) => `${name} をお気に入りに入れる`,
+  unfavorite: (name: string) => `${name} をお気に入りから外す`,
   notFound: "見つかりません",
   treeWidth: "一覧の幅",
   search: "名前・メモで絞る",
@@ -379,6 +382,9 @@ const en: typeof ja = {
 
   projects: "Projects",
   register: "Add project",
+  favorites: "Favorites",
+  favorite: (name) => `Add ${name} to favorites`,
+  unfavorite: (name) => `Remove ${name} from favorites`,
   notFound: "No matches",
   treeWidth: "Width of the project list",
   search: "Filter projects",

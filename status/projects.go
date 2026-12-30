@@ -23,6 +23,8 @@ type Project struct {
 	Summary string `json:"summary,omitempty"` // 概要
 	Release string `json:"release,omitempty"` // 公開先
 	Memo    string `json:"memo,omitempty"`    // メモ
+
+	Favorite bool `json:"favorite,omitempty"` // お気に入り。SetFavorite で変える
 }
 
 // ID はプロジェクトを指す名前(Apps/shop)。グループが違えば、同じ名前のものがあってもよい。
@@ -147,6 +149,7 @@ func EditProject(data, id, dir string, next Project) (edited Project, err error)
 		if dirKey(next.Dir) != dirKey(dir) && !isDir(next.Dir) { // 前から見つからないフォルダのままなら、ほかの所は変えられる
 			return nil, noFolder(next.Dir)
 		}
+		next.Favorite = ps[i].Favorite
 		at := len(ps) - 1
 		if strings.EqualFold(strings.TrimSpace(next.Cat), ps[i].Cat) {
 			at = i // グループが同じなら、並びを変えない
@@ -155,6 +158,18 @@ func EditProject(data, id, dir string, next Project) (edited Project, err error)
 		return ps, err
 	})
 	return edited, err
+}
+
+// SetFavorite は、id と dir で登録してあるものを、お気に入りにするか外す。
+func SetFavorite(data, id, dir string, on bool) error {
+	return editProjects(data, func(ps []Project) ([]Project, error) {
+		i := find(ps, id, dir)
+		if i < 0 {
+			return nil, notFound(id)
+		}
+		ps[i].Favorite = on
+		return ps, nil
+	})
 }
 
 // RemoveProject は、id と dir で登録してあるものを外す。フォルダには触らない。

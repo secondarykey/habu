@@ -46,14 +46,15 @@ type AppStatus struct {
 	Category     string     `json:"category"` // グループ
 	Dir          string     `json:"dir"`
 	Group        Group      `json:"group"`
-	State        string     `json:"state"`   // 人が書いた状態
-	Summary      string     `json:"summary"` // 同じく概要
-	Release      string     `json:"release"` // 同じく公開先
-	Memo         string     `json:"memo"`    // 同じくメモ
-	Tech         []string   `json:"tech"`    // 使っている技術
-	Setup        *SetupInfo `json:"setup"`   // 版・ビルド・.github。フォルダが見つからなければ中は空
-	Agents       int        `json:"agents"`  // ルートの AGENTS.md のバイト数。無ければ -1
-	Readme       string     `json:"readme"`  // ルートの README.md の名前。無ければ空
+	State        string     `json:"state"`    // 人が書いた状態
+	Summary      string     `json:"summary"`  // 同じく概要
+	Release      string     `json:"release"`  // 同じく公開先
+	Memo         string     `json:"memo"`     // 同じくメモ
+	Favorite     bool       `json:"favorite"` // お気に入りか
+	Tech         []string   `json:"tech"`     // 使っている技術
+	Setup        *SetupInfo `json:"setup"`    // 版・ビルド・.github。フォルダが見つからなければ中は空
+	Agents       int        `json:"agents"`   // ルートの AGENTS.md のバイト数。無ければ -1
+	Readme       string     `json:"readme"`   // ルートの README.md の名前。無ければ空
 	LastActivity *time.Time `json:"lastActivity"`
 	Git          *GitStatus `json:"git"` // Git で管理していなければ null
 	Todos        []Todo     `json:"todos"`
@@ -142,7 +143,7 @@ func newReport(data string, apps []*App, now time.Time) *Report {
 	var jobs []job
 	for _, a := range apps {
 		s := &AppStatus{Name: a.Name, Category: a.Cat, Dir: a.Dir, State: a.State, Summary: a.Summary,
-			Release: a.Release, Memo: a.Memo}
+			Release: a.Release, Memo: a.Memo, Favorite: a.Favorite}
 		s.setFiles(a)
 		r.Apps = append(r.Apps, s)
 		jobs = append(jobs, job{a, s})

@@ -74,6 +74,20 @@ func TestEditProjects(t *testing.T) {
 		t.Errorf("同じグループの中で変えたら、並びが変わった: %s", got)
 	}
 
+	// お気に入りは、名前などを変えても残る
+	if err := SetFavorite(data, "Apps/shop2", d("moved"), true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := EditProject(data, "Apps/shop2", d("moved"), want); err != nil || !got.Favorite {
+		t.Errorf("書き換えたら、お気に入りが外れた: %+v, %v", got, err)
+	}
+	if err := SetFavorite(data, "Apps/shop2", d("moved"), false); err != nil {
+		t.Fatal(err)
+	}
+	if ps, _ := ReadProjects(data); ps[0] != want {
+		t.Errorf("お気に入りを外したら、ほかも変わった: %+v", ps[0])
+	}
+
 	before := read(t, filepath.Join(data, ProjectsFile))
 	if err := RemoveProject(data, "Apps/x = #1", d("x")); err != nil {
 		t.Fatal(err)
@@ -118,6 +132,7 @@ func TestEditProjectsRefuses(t *testing.T) {
 		"変えた先のフォルダが登録済み":   edit("Apps/shop", "shop", p("Apps", "shop", "notes")),
 		"変えた先のフォルダが無い":     edit("Apps/shop", "shop", p("Apps", "shop", "none")),
 		"ほかで書き換えられたものを変える": edit("Apps/old", "shop", p("X", "shop", "shop")),
+		"登録していないものをお気に入りに": func() error { return SetFavorite(data, "Apps/old", d("shop"), true) },
 		"ほかで書き換えられたものを外す":  func() error { return RemoveProject(data, "Apps/shop", d("new")) },
 	} {
 		if err := f(); err == nil {

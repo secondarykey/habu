@@ -20,6 +20,9 @@ export const unmerged = (a: AppStatus) => a.git?.unmerged ?? [];
 export const merged = (a: AppStatus) => a.git?.merged ?? [];
 export const worktrees = (a: AppStatus) => a.git?.worktrees ?? [];
 
+/** 最後に動いたものから並べる */
+export const newest = (a: AppStatus, b: AppStatus) => Date.parse(b.lastActivity ?? "0") - Date.parse(a.lastActivity ?? "0");
+
 export const todoCount = (a: AppStatus) => (a.todos ?? []).reduce((n, t) => n + (t.items?.length ?? 0), 0);
 export const versions = (a: AppStatus) => a.setup?.versions ?? [];
 

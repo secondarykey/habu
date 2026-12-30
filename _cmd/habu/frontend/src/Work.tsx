@@ -2,11 +2,9 @@ import { useState } from "react";
 import { Group, type AppStatus, type Found } from "../bindings/github.com/secondarykey/habu/status";
 import type { Failure } from "./App";
 import { t } from "./text";
-import { behind, changes, remains, shortName, unmerged, unpushed, when, worktrees } from "./view";
+import { behind, changes, newest, remains, shortName, unmerged, unpushed, when, worktrees } from "./view";
 
 type Props = { apps: AppStatus[]; found: Found[]; failures: Failure[]; onSelect: (name: string) => void; onRegister: (dir: string) => void };
-
-const newest = (a: AppStatus, b: AppStatus) => Date.parse(b.lastActivity ?? "0") - Date.parse(a.lastActivity ?? "0");
 
 export default function Work({ apps, found, failures, onSelect, onRegister }: Props) {
   const [showStale, setShowStale] = useState(false);

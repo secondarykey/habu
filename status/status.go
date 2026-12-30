@@ -40,6 +40,7 @@ type App struct {
 	Missing   bool // フォルダが見つからない。調べたことは入らない
 
 	State, Summary, Release, Memo string // 人が書いたもの(Project と同じ)
+	Favorite                      bool   // お気に入り
 
 	GitInfo
 	Tech   []string // scanSetup で入る
@@ -112,7 +113,7 @@ func Load(data string) ([]*App, error) {
 			catOrder[p.Cat] = len(catOrder)
 		}
 		apps = append(apps, &App{Cat: p.Cat, Name: p.ID(), Dir: p.Dir, Missing: !isDir(p.Dir),
-			State: p.State, Summary: p.Summary, Release: p.Release, Memo: p.Memo})
+			State: p.State, Summary: p.Summary, Release: p.Release, Memo: p.Memo, Favorite: p.Favorite})
 	}
 	markNested(apps)
 	each(apps, scan)

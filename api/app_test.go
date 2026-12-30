@@ -391,6 +391,39 @@ func TestProjects(t *testing.T) {
 	}
 }
 
+// お気に入りが、調べ直しても残り、画面に渡した結果は書き換えないこと
+func TestSetFavorite(t *testing.T) {
+	data, dir := newData(t), t.TempDir()
+	a := newApp(t, dir, data, nil)
+	before, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.SetFavorite("Tools/foo", true)
+	if err != nil || !s.Favorite || s.Group != status.Doing {
+		t.Fatalf("%+v, %v", s, err)
+	}
+	if before.Apps[0].Favorite {
+		t.Error("画面に渡した結果を書き換えた")
+	}
+	if !a.State().Report.Apps[0].Favorite {
+		t.Error("前に調べた結果に入っていない")
+	}
+	// そのアプリを調べ直しても、全体を調べ直しても残る
+	if d, err := a.Detail("Tools/foo"); err != nil || !d.App.Favorite {
+		t.Errorf("アプリを調べ直したら外れた: %+v, %v", d, err)
+	}
+	if r, err := a.Refresh(); err != nil || !r.Apps[0].Favorite {
+		t.Errorf("全体を調べ直したら外れた: %+v, %v", r, err)
+	}
+	if s, err := a.SetFavorite("Tools/foo", false); err != nil || s.Favorite {
+		t.Errorf("外せない: %+v, %v", s, err)
+	}
+	if _, err := a.SetFavorite("Tools/bar", true); err == nil {
+		t.Error("登録していないものを、お気に入りにできた")
+	}
+}
+
 // 画面から足したメモが INBOX.md の最後に入り、前からある行も改行の形も残ること
 func TestInbox(t *testing.T) {
 	data := newData(t)

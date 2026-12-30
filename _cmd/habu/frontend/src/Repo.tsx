@@ -7,7 +7,7 @@ import Confirm from "./Confirm";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
-import { EDIT_ICON, GITHUB_ICON, UPDATE_ICON } from "./icons";
+import { EDIT_ICON, GITHUB_ICON, STAR_ICON, UPDATE_ICON } from "./icons";
 import { Edit } from "./Register";
 import OpenDoc from "./OpenDoc";
 import OpenerIcon, { type Icons } from "./OpenerIcon";
@@ -35,12 +35,13 @@ type Props = {
   todoEdits: number; // TODO.md を書き換えた回数。変わったら、未コミットも調べ直す
   on: OnTodo;
   onOpen: OpenIn;
+  onFavorite: (name: string, value: boolean) => Promise<void>;
   onEdited: (name: string, report: Report | null) => void;
   onRemoved: (name: string, report: Report | null) => void;
 };
 
 // 1つのリポジトリ。アプリを切り替えるたびに作り直される(App.tsx の key)。
-export default function Repo({ app, generated, terminal, openers, icons, groups, todoEdits, on, onOpen, onEdited, onRemoved }: Props) {
+export default function Repo({ app, generated, terminal, openers, icons, groups, todoEdits, on, onOpen, onFavorite, onEdited, onRemoved }: Props) {
   const { onApp, onNotice } = on;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [comparing, setComparing] = useState(false); // 「ブランチ」を開いている。グラフは、開いているときだけ調べる
@@ -63,6 +64,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const [deleting, setDeleting] = useState(""); // 消しているブランチ
   const [deleted, setDeleted] = useState<{ name: string; hash: string }[]>([]); // ここで消したブランチ。作り直せるように、画面を離れるまで出しておく
   const [show, setShow] = useState(savedShow); // 下に、未コミット・未push と TODO.md のどちらを出すか
+  const [starring, setStarring] = useState(false); // お気に入りを変えている
   const turn = useRef(0); // 後から頼んだものだけを使う
   const shown = useRef(true); // まだこのアプリを出しているか
 
@@ -168,6 +170,12 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     localStorage.setItem(SHOW, next);
     setShow(next);
   };
+  const star = async () => {
+    setStarring(true);
+    await onFavorite(app.name, !app.favorite);
+    if (shown.current) setStarring(false);
+  };
+  const starHint = (app.favorite ? t.unfavorite : t.favorite)(titleOf(app.name));
 
   const edited = (name: string, next: Report | null) => {
     setEditing(false);
@@ -210,6 +218,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
       <header className="repo-head">
         <div className="title-row">
           <h1><Name app={app} /></h1>
+          <button className="star" aria-pressed={app.favorite} onClick={star} disabled={starring} aria-label={t.favorites} title={starHint}>{STAR_ICON}</button>
           {g?.github && <button className="github" onClick={() => onOpen(app.name, "github")} aria-label={t.openGitHub(g.github)} title={t.openGitHub(g.github)}>{GITHUB_ICON}</button>}
           {app.readme && <span className="beside">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
         </div>

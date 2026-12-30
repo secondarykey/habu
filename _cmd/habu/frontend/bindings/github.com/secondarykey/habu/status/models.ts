@@ -38,6 +38,11 @@ export interface AppStatus {
     "memo": string;
 
     /**
+     * お気に入りか
+     */
+    "favorite": boolean;
+
+    /**
      * 使っている技術
      */
     "tech": string[] | null;
@@ -541,6 +546,11 @@ export interface Project {
      * メモ
      */
     "memo"?: string;
+
+    /**
+     * お気に入り。SetFavorite で変える
+     */
+    "favorite"?: boolean;
 }
 
 /**

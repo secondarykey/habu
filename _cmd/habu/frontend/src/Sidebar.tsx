@@ -2,7 +2,8 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { Group, type AppStatus } from "../bindings/github.com/secondarykey/habu/status";
 import Filter, { active, matches, NONE, type Conditions } from "./Filter";
 import { t } from "./text";
-import { changes, shortName, unmerged, unpushed, worktrees } from "./view";
+import { Name } from "./Work";
+import { changes, newest, shortName, unmerged, unpushed, worktrees } from "./view";
 
 type Props = {
   apps: AppStatus[];
@@ -15,7 +16,10 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
   const [filter, setFilter] = useState(NONE);
   const [opened, setOpened] = useState<string[]>([]); // 開いているグループ。起動したときはどれも畳んでおく
   const [folded, setFolded] = useState<string[]>([]); // 絞っているあいだは、はじめから全部開いておき、畳んだものを覚える
+  const [starred, setStarred] = useState(true); // 「お気に入り」を開いているか。起動したときは開いておく
   const narrow = active(filter);
+  const favorites = narrow ? [] : apps.filter((a) => a.favorite).sort(newest); // 絞っているあいだは、下のグループと2回出さない
+  const above = starred && favorites.some((a) => a.name === selected); // 見ているアプリが「お気に入り」に見えている
   const change = (next: Conditions) => {
     setFilter(next);
     setFolded([]);
@@ -23,10 +27,10 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
   useEffect(() => {
     const app = apps.find((a) => a.name === selected);
     if (!app) return;
-    setOpened((l) => (l.includes(app.category) ? l : [...l, app.category]));
+    if (!above) setOpened((l) => (l.includes(app.category) ? l : [...l, app.category]));
     setFolded((l) => l.filter((g) => g !== app.category));
     if (!matches(app, filter)) change(NONE); // 絞り込みに隠れていると、どれを選んだのか分からない
-  }, [selected]); // 「作業中」や「課題」から選んだアプリのグループを開く。そのあとは畳んでもよい
+  }, [selected]); // 「作業中」や「課題」から選んだアプリのグループを開く。そのあとは畳んでもよい。「お気に入り」に見えていれば、そのままにする
   const groups = new Map<string, AppStatus[]>();
   for (const a of apps) {
     if (!matches(a, filter)) continue;
@@ -38,6 +42,9 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
   const toggle = (g: string, section: HTMLElement) => {
     if (narrow) setFolded(flip(folded, g));
     else setOpened(flip(opened, g));
+    keep(section);
+  };
+  const keep = (section: HTMLElement) => {
     requestAnimationFrame(() => section.querySelector(".group")!.scrollIntoView({ block: "nearest" })); // 途中で畳んでも、見出しが見えるように
   };
   // ↑↓ で、検索の欄とその下のツリーを行き来する。絞っているあいだは、見出しを飛ばしてプロジェクトだけを動く
@@ -58,32 +65,18 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
     <nav aria-label={t.projects} onKeyDown={move}>
       <Filter apps={apps} value={filter} onChange={change} />
       <div className="groups">
+        {favorites.length > 0 && (
+          <section className="favorites">
+            <Heading name={t.favorites} apps={favorites} open={starred} selected={selected} onToggle={(section) => { setStarred(!starred); keep(section); }} />
+            {starred && <div className="members">{favorites.map((a) => <Item key={a.name} app={a} full on={a.name === selected} look onSelect={onSelect} />)}</div>}
+          </section>
+        )}
         {[...groups].map(([g, list]) => {
           const open = narrow ? !folded.includes(g) : opened.includes(g);
-          const inside = !open && list.some((a) => a.name === selected); // 見ているアプリが畳んだ中にある
           return (
             <section key={g}>
-              <button className={"group" + (inside ? " on" : "")} aria-expanded={open} onClick={(e) => toggle(g, e.currentTarget.parentElement!)}>
-                <svg width="10" height="10" viewBox="0 0 10 10" className={open ? "open" : ""}><path d="M3 1l4 4-4 4" /></svg>
-                <span className="name">{g}</span>
-                {open ? <span className="count">{list.length}</span> : <Marks apps={list} />}
-              </button>
-              {open && (
-                <div className="members">
-                  {list.map((a) => (
-                    <button
-                      key={a.name}
-                      ref={a.name === selected ? show : undefined}
-                      className={"app" + (a.name === selected ? " on" : "") + (a.group === Group.Stale ? " stale" : "")}
-                      aria-current={a.name === selected ? "page" : undefined}
-                      onClick={() => onSelect(a.name)}
-                    >
-                      <span className="name">{shortName(a)}</span>
-                      <Marks apps={[a]} />
-                    </button>
-                  ))}
-                </div>
-              )}
+              <Heading name={g} apps={list} open={open} selected={above ? "" : selected} onToggle={(section) => toggle(g, section)} />
+              {open && <div className="members">{list.map((a) => <Item key={a.name} app={a} on={a.name === selected} look={!above} onSelect={onSelect} />)}</div>}
             </section>
           );
         })}
@@ -91,6 +84,41 @@ export default function Sidebar({ apps, selected, onSelect, onRegister }: Props)
       </div>
       <button className="register-link" onClick={onRegister}>{t.register}</button>
     </nav>
+  );
+}
+
+type HeadingProps = { name: string; apps: AppStatus[]; open: boolean; selected: string; onToggle: (section: HTMLElement) => void };
+
+function Heading({ name, apps, open, selected, onToggle }: HeadingProps) {
+  const inside = !open && apps.some((a) => a.name === selected); // 見ているアプリが畳んだ中にある
+  return (
+    <button className={"group" + (inside ? " on" : "")} aria-expanded={open} onClick={(e) => onToggle(e.currentTarget.parentElement!)}>
+      <svg width="10" height="10" viewBox="0 0 10 10" className={open ? "open" : ""}><path d="M3 1l4 4-4 4" /></svg>
+      <span className="name">{name}</span>
+      {open ? <span className="count">{apps.length}</span> : <Marks apps={apps} />}
+    </button>
+  );
+}
+
+type ItemProps = {
+  app: AppStatus;
+  full?: boolean; // グループも添える
+  on: boolean; // 見ているアプリ
+  look: boolean; // 見えない所にあれば、見える所まで送る
+  onSelect: (name: string) => void;
+};
+
+function Item({ app, full, on, look, onSelect }: ItemProps) {
+  return (
+    <button
+      ref={on && look ? show : undefined}
+      className={"app" + (on ? " on" : "") + (app.group === Group.Stale ? " stale" : "")}
+      aria-current={on ? "page" : undefined}
+      onClick={() => onSelect(app.name)}
+    >
+      <span className="name">{full ? <Name app={app} /> : shortName(app)}</span>
+      <Marks apps={[app]} />
+    </button>
   );
 }
 

@@ -206,6 +206,24 @@ func (a *App) EditProject(app string, next status.Project) (*Edited, error) {
 	return &Edited{Name: p.ID(), Report: r}, nil
 }
 
+// SetFavorite は app を、お気に入りにするか外し、変えた状態を返す。
+func (a *App) SetFavorite(app string, on bool) (*status.AppStatus, error) {
+	// 変える前の状態を、あとから画面に出さないように、同じアプリを調べている間は待つ
+	d, err := a.detail(app, func(s *status.AppStatus, _ []string) (*status.Detail, error) {
+		if err := a.editProjects(func(data string) error { return status.SetFavorite(data, s.Name, s.Dir, on) }); err != nil {
+			return nil, err
+		}
+		out := *s
+		out.Favorite = on
+		return &status.Detail{App: &out}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	log.Info("お気に入りを変えました", "name", app, "on", on)
+	return d.App, nil
+}
+
 // RemoveProject は app の登録を外し、前に調べた結果からも除いて返す。フォルダには触らない。
 func (a *App) RemoveProject(app string) (*status.Report, error) {
 	s, err := a.find(app)

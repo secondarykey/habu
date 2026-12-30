@@ -155,6 +155,15 @@ export default function App({ first, failure }: { first: State | null; failure: 
     setUndo(e.undo ? { id: e.undo, done: [done, e.added && t.todoStaged, e.note].filter(Boolean).join(t.sentence) } : null);
     setNotice("");
   }, [update]);
+  const favorite = async (name: string, value: boolean) => {
+    try {
+      const a = await api.SetFavorite(name, value);
+      again.current = true; // 調べている途中のものには、変える前のものが入っている
+      if (a) update(a);
+    } catch (e) {
+      setNotice(message(e));
+    }
+  };
   const undoTodo = async (id: number) => {
     setUndo(null);
     try {
@@ -277,7 +286,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
               <button className="button" onClick={register}>{t.register}</button>
             </div>
           ) : (
-            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={openers ?? []} icons={icons} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onEdited={onEdited} onRemoved={onRemoved} />
+            app && <Repo key={app.name} app={app} generated={report.generated} terminal={terminal} openers={openers ?? []} icons={icons} groups={groups} todoEdits={todoEdits} on={on} onOpen={open} onFavorite={favorite} onEdited={onEdited} onRemoved={onRemoved} />
           )}
           {/* 絞り込みや開いたものが、プロジェクトを開いて戻っても残るように、出したまま隠す */}
           {report && apps.length > 0 && (

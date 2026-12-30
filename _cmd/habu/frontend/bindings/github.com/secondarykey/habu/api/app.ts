@@ -202,6 +202,13 @@ export function SaveSettings(s: $models.Settings): $CancellablePromise<$models.S
 }
 
 /**
+ * SetFavorite は app を、お気に入りにするか外し、変えた状態を返す。
+ */
+export function SetFavorite(app: string, on: boolean): $CancellablePromise<status$0.AppStatus | null> {
+    return $Call.ByID(1886030634, app, on);
+}
+
+/**
  * SetTodo は課題の文を書き換える。
  */
 export function SetTodo(app: string, file: string, ref: status$0.TodoRef, text: status$0.TodoText): $CancellablePromise<$models.TodoEdited | null> {
