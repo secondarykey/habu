@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func openerIDs(s Settings) string {
@@ -119,6 +122,34 @@ func TestOpenerIcons(t *testing.T) {
 	want(3, map[string]string{"1": head + "MWE="}) // 取れなかったものだけ、もう一度試す
 	set("b")
 	want(5, map[string]string{"1": head + "MWI="})
+}
+
+// 同時に呼ばれても、アイコンは1つずつ、1度だけ取り出すこと(wails3 dev では、画面が起動時に2回呼ぶ)
+func TestOpenerIconsTogether(t *testing.T) {
+	a := newApp(t, t.TempDir(), newData(t), nil)
+	var busy, n atomic.Int32
+	a.opt.Icon = func(id, program string) ([]byte, error) {
+		if busy.Add(1) != 1 {
+			t.Error("同時に取り出した")
+		}
+		defer busy.Add(-1)
+		n.Add(1)
+		time.Sleep(5 * time.Millisecond)
+		return []byte(id), nil
+	}
+	want := len(a.Settings().Openers)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if got := a.OpenerIcons(); len(got) != want {
+				t.Errorf("%v", got)
+			}
+		})
+	}
+	wg.Wait()
+	if int(n.Load()) != want {
+		t.Errorf("%d 回", n.Load())
+	}
 }
 
 func TestFillArgs(t *testing.T) {

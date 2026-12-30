@@ -109,13 +109,15 @@ func (a *App) OpenerIcons() map[string]string {
 	if a.opt.Icon == nil {
 		return out
 	}
+	a.icon.Lock()
+	defer a.icon.Unlock()
 	for _, o := range a.Settings().Openers {
 		key := o.ID
 		if o.Program != "" {
 			key = "program " + o.Program // 番号は、外したあとで別のプログラムに使うことがある
 		}
-		if x, ok := a.icons.Load(key); ok {
-			out[o.ID] = x.(string)
+		if x, ok := a.icons[key]; ok {
+			out[o.ID] = x
 			continue
 		}
 		b, err := a.opt.Icon(o.ID, o.Program)
@@ -124,7 +126,7 @@ func (a *App) OpenerIcons() map[string]string {
 			continue
 		}
 		out[o.ID] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)
-		a.icons.Store(key, out[o.ID])
+		a.icons[key] = out[o.ID]
 	}
 	return out
 }

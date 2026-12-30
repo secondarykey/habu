@@ -54,7 +54,8 @@ type App struct {
 	details sync.Map // フォルダごとの *sync.Mutex。同じアプリを同時に2つ調べない
 	fetches sync.Map // フォルダごとの *sync.Mutex。同じアプリを同時に2つ取得しない(取得した記録の FETCH_HEAD を、互いに消してしまう)
 
-	icons sync.Map // 取り出したアイコン。Opener の ID と Program から、画像のデータ URL
+	icon  sync.Mutex        // アイコンを同時に2つ取り出さない(Windows がエクスプローラーに全アイコンの読み直しを知らせ、デスクトップが点滅する)
+	icons map[string]string // 取り出したアイコン。Opener の ID と Program から、画像のデータ URL。icon で守る
 
 	undo   *todoUndo // 最後の TODO.md の書き換え。mu で守る
 	undoID int
@@ -99,7 +100,7 @@ func New(opt Options) (_ *App, err error) {
 		}
 		opt.Cache = filepath.Join(d, "habu")
 	}
-	a := &App{opt: opt}
+	a := &App{opt: opt, icons: map[string]string{}}
 	a.loadSettings()
 	var c cached
 	if err := readJSON(a.cacheFile(), &c); err != nil {
