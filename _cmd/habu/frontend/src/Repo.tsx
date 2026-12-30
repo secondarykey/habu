@@ -349,7 +349,6 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
                     title={t.branchesTitle}
                     opened
                     summary={<span>{t.list([branches.length && t.unmergedN(branches.length), done.length && t.mergedN(done.length)].filter((x) => !!x).map(String)) || t.none}</span>}
-                    action={updateButton(Part.PartBranches, t.updateBranches)}
                   >
                     {others > 0 && (
                       <ul className="list">
@@ -378,7 +377,6 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
                       {loose > 0 && <span className="danger">{t.loose(loose)}</span>}
                       {changes > 0 && <span className="dirty">{t.uncommittedN(changes)}</span>}
                     </>}
-                    action={updateButton(Part.PartBranches, t.updateBranches)}
                   >
                     {trees.length > 0 && <ul className="list">{trees.map((w) => <Tree key={w.path} app={app} tree={w} />)}</ul>}
                   </Fold>
