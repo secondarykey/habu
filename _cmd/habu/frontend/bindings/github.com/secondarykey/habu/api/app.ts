@@ -103,6 +103,13 @@ export function Doc(app: string, path: string): $CancellablePromise<status$0.Doc
 }
 
 /**
+ * Docs は app の中の Markdown を探し、アプリのフォルダからの相対で返す。
+ */
+export function Docs(app: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3909460537, app);
+}
+
+/**
  * EditProject は app の登録を next に変える。
  */
 export function EditProject(app: string, next: status$0.Project): $CancellablePromise<$models.Edited | null> {

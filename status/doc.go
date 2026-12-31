@@ -46,9 +46,7 @@ func readmeOf(dir string) string {
 
 // ReadDoc は dir の中の Markdown を読む。
 func ReadDoc(dir, name string) (*Doc, error) {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".md", ".markdown":
-	default:
+	if !isMarkdown(name) {
 		return nil, fmt.Errorf(lang.T("Markdown ではありません: %s", "Not a Markdown file: %s"), name)
 	}
 	f, fi, err := openIn(dir, name)

@@ -22,6 +22,7 @@ go run ./_cmd/build.go install       # リポジトリの直下で。habu.exe �
   - `todoedit.go` — `TODO.md` の課題を1つだけ書き換える
   - `todocommit.go` — `TODO.md` だけをコミットする
   - `doc.go` — README などの Markdown と、そこに出る画像を読む
+  - `docs.go` — アプリの中の Markdown を探す
   - `news.go` — タグから今までに入った変更
   - `merged.go` — 取り込み済みのブランチを、消してよいか。消してよいものを消す
   - `mainbranch.go` — 手元の `main` が `origin/main` より古いか。古ければ進める

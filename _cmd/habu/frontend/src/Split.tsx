@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { t } from "./text";
 
-const WIDTH = "habu.side"; // 一覧の幅を覚えておく
 const FIRST = 224;
 const MIN = 160;
 const MAX = 560;
-const REST = 600; // 右の画面に残す幅。style.css の nav と同じ
 
-const clamp = (w: number) => Math.round(Math.max(Math.min(w, MAX, document.getElementById("root")!.clientWidth - REST), MIN));
+type Props = {
+  name: string; // 一覧の幅を覚えておく名前
+  rest: number; // 右の画面に残す幅。style.css の nav と同じ
+};
 
 /** 一覧と右の画面の境目。ドラッグか左右のキーで一覧の幅を変え、ダブルクリックで元に戻す */
-export default function Split() {
-  const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH)) || FIRST);
+export default function Split({ name, rest }: Props) {
+  const [width, setWidth] = useState(() => Number(localStorage.getItem(name)) || FIRST);
+  const clamp = (w: number) => Math.round(Math.max(Math.min(w, MAX, document.getElementById("root")!.clientWidth - rest), MIN));
 
   useEffect(() => {
     document.documentElement.style.setProperty("--side-width", `${width}px`);
-    localStorage.setItem(WIDTH, String(width));
-  }, [width]);
+    localStorage.setItem(name, String(width));
+  }, [name, width]);
 
   const grip = useRef(0); // つかんだ所と一覧の端のずれ。つかんだ瞬間に動かないようにする
 

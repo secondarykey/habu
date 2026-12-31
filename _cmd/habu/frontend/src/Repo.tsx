@@ -6,6 +6,7 @@ import { State as RunState, type Run } from "../bindings/github.com/secondarykey
 import type { OpenIn } from "./App";
 import CommitTodo from "./CommitTodo";
 import Confirm from "./Confirm";
+import DocPicker from "./DocPicker";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
@@ -267,6 +268,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
           </div>
           <div className="reads">
             {app.readme && <span className="beside">{app.readme}<OpenDoc app={app.name} path={app.readme} onNotice={onNotice} /></span>}
+            {app.group !== Group.Error && <span className="beside">{t.docs}<DocPicker app={app.name} onNotice={onNotice} /></span>}
             {g?.lastCommit && <span className="beside">{t.news}<button className="update" onClick={() => api.OpenNews(app.name).catch((e) => onNotice(message(e)))} aria-label={t.openNews} title={t.openNews}>{WINDOW_ICON}</button></span>}
           </div>
         </div>

@@ -10,6 +10,8 @@ export const ENTER_ICON = <svg width="16" height="16" viewBox="0 0 14 14" aria-h
 export const REMOVE_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4L12 12M12 4L4 12" /></svg>;
 /** コマンドの出力 */
 export const LOG_ICON = <svg className="run-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 3.5H11.5M2.5 7H11.5M2.5 10.5H8" /></svg>;
+/** 並んでいるものから選ぶ */
+export const LIST_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 4H13.5M6 8H13.5M6 12H13.5M2.5 4H3M2.5 8H3M2.5 12H3" /></svg>;
 /** コマンドを動かす */
 export const RUN_ICON = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8L9.8 6L3 10.2Z" /></svg>;
 /** コミット */

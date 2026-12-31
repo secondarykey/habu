@@ -32,6 +32,13 @@ func TestDoc(t *testing.T) {
 		t.Error("登録していないものを読めた")
 	}
 
+	if ds, err := a.Docs("Tools/foo"); err != nil || strings.Join(ds, " ") != "README.md TODO.md" {
+		t.Errorf("%q, %v", ds, err)
+	}
+	if _, err := a.Docs("bar"); err == nil {
+		t.Error("登録していないものを探せた")
+	}
+
 	var shown []string
 	a.opt.OpenDoc = func(app, path string) { shown = append(shown, app+" "+path) }
 	if err := a.OpenDoc("Tools/foo", "README.md"); err != nil || len(shown) != 1 || shown[0] != "Tools/foo README.md" {

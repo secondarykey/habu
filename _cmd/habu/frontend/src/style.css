@@ -369,6 +369,26 @@ form.add > .with-enter { max-width: 560px; }
 .title-text strong { margin-right: 8px; color: var(--text); }
 .titlebar .update { flex: none; margin: 0 8px 0 auto; --wails-draggable: no-drag; }
 .where { position: sticky; top: -22px; z-index: 1; display: flex; align-items: baseline; gap: 10px; margin: -12px 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); padding: 8px 0; font-size: 12px; color: var(--sub); }
+.titlebar .list-toggle { margin: 0 10px 0 -8px; }
+.list-toggle[aria-pressed="true"] { background: var(--hover); }
+nav.docs-side { width: min(var(--side-width, 224px), 100% - 320px); }
+/* Markdown の一覧。欄は上に留めておき、下だけをスクロールする */
+.doc-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.doc-list input { flex: none; }
+.doc-list .docs { flex: 1; min-height: 0; overflow-y: auto; }
+.doc-list section + section { margin-top: 8px; }
+.doc-list h3 { margin: 0; overflow: hidden; padding: 3px 10px; font-size: 12px; font-weight: 400; line-height: 20px; color: var(--sub); text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; } /* 幅が足りなければ、前から省く */
+.doc-list button { display: block; width: 100%; overflow: hidden; border-radius: 6px; padding: 3px 10px; font-size: 13px; line-height: 20px; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
+.doc-list button:is(:hover, [aria-current]) { background: var(--hover); }
+.doc-list button[aria-current] { font-weight: 700; color: var(--text); }
+.doc-list button:focus-visible { outline-offset: -2px; } /* 外に出すと、欄の端に隠れて枠が欠ける */
+.doc-list p { padding: 8px 10px; font-size: 13px; color: var(--sub); }
+.doc-list p.danger { color: var(--danger); }
+nav .doc-list .docs { margin: 0 -8px; padding: 0 8px 8px; }
+/* 絞っても大きさが変わらないように、高さを決めておく */
+.find-docs { height: min(560px, 100%); }
+.find-docs .heading { margin: 0; }
+.find-docs .doc-list input { border: 1px solid var(--edge); border-radius: 6px; background: var(--field); padding: 5px 10px; }
 /* コマンドの出力 */
 .log { padding-top: 12px; }
 .log .news-bar { margin-bottom: 12px; }

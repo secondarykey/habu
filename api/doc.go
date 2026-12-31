@@ -23,6 +23,15 @@ func (a *App) Doc(app, path string) (*status.Doc, error) {
 	return status.ReadDoc(s.Dir, path)
 }
 
+// Docs は app の中の Markdown を探し、アプリのフォルダからの相対で返す。
+func (a *App) Docs(app string) ([]string, error) {
+	s, err := a.find(app)
+	if err != nil {
+		return nil, err
+	}
+	return status.FindDocs(s.Dir)
+}
+
 // OpenDoc は app の中の Markdown を、別のウィンドウで開く。
 func (a *App) OpenDoc(app, path string) error {
 	if _, err := a.Doc(app, path); err != nil { // 読めないものは、空のウィンドウを出さずに知らせる

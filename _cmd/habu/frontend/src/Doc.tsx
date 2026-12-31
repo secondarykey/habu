@@ -1,11 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type Ref } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { Doc as File } from "../bindings/github.com/secondarykey/habu/status";
 import { anchor, external, isMarkdown, render, resolve } from "./markdown";
 import { t } from "./text";
 import { message } from "./view";
 
+export type Reader = {
+  open: (path: string) => void; // 今のものの代わりに出す。「戻る」で前のものに戻れる
+};
+
 type Props = {
+  ref?: Ref<Reader>;
   app: string;
   path: string; // はじめに出す Markdown。アプリのフォルダからの相対
   version: number; // 変わったら読み直す
@@ -19,7 +24,7 @@ type Page = {
 };
 
 /** Markdown を読む画面。中のほかの Markdown へのリンクは、同じ所に出す */
-export default function Doc({ app, path, version, onNotice, onPath }: Props) {
+export default function Doc({ ref, app, path, version, onNotice, onPath }: Props) {
   const [page, setPage] = useState<Page | null>(null);
   const [back, setBack] = useState<{ path: string; top: number }[]>([]); // 前に見ていたもの
   const [error, setError] = useState("");
@@ -59,15 +64,24 @@ export default function Doc({ app, path, version, onNotice, onPath }: Props) {
     else if (page?.to !== undefined) jump(page.to);
   }, [page]);
 
+  const move = async (next: string, hash: string) => {
+    const top = scroller()?.scrollTop ?? 0;
+    if (await read(next, hash)) setBack((b) => [...b, { path: now, top }]);
+  };
   const follow = (href: string) => {
     if (external(href)) return api.OpenURL(href.startsWith("//") ? "https:" + href : href);
     const to = resolve(now, href);
     if (!to) throw new Error(t.outside(href));
     if (to.path === now) return jump(to.hash);
     if (!isMarkdown(to.path)) return api.OpenFile(app, to.path);
-    const top = scroller()?.scrollTop ?? 0;
-    return read(to.path, to.hash).then((ok) => ok && setBack((b) => [...b, { path: now, top }]));
+    return move(to.path, to.hash);
   };
+  useImperativeHandle(ref, () => ({
+    open: (next) => {
+      if (next === now && !error) jump("");
+      else move(next, "").catch((e) => onNotice(message(e)));
+    },
+  }));
   const click = async (e: MouseEvent) => {
     const a = (e.target as Element).closest("a");
     if (!a) return;

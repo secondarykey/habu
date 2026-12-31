@@ -344,7 +344,7 @@ export default function App({ first, failure }: { first: State | null; failure: 
         {report && (
           <>
             <Sidebar apps={apps} selected={app ? selected : ""} onSelect={select} onMoveGroup={moveGroup} onRegister={register} />
-            <Split />
+            <Split name="habu.side" rest={600} />
           </>
         )}
         <main ref={main}>
