@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { App as api } from "../bindings/github.com/secondarykey/habu/api";
 import type { AppStatus, Todo } from "../bindings/github.com/secondarykey/habu/status";
 import CommitTodo from "./CommitTodo";
+import Enter from "./Enter";
+import { ADD_ICON } from "./icons";
 import OpenDoc from "./OpenDoc";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, inside, listless, sorted, type OnTodo } from "./TodoList";
@@ -62,8 +64,9 @@ export default function Todos({ apps, inbox, onSelect, onInbox, on }: Props) {
         </div>
         {inbox.length > 0 && <ul className="inbox">{inbox.map((x, i) => <li key={i} className="wrap">{x}</li>)}</ul>}
         <form className="add" onSubmit={add}>
-          <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={t.inboxPlaceholder} aria-label={t.inboxLabel} />
-          <button className="button small" disabled={busy || !memo.trim()}>{t.inboxAdd}</button>
+          <Enter action={t.inboxAdd} disabled={busy || !memo.trim()}>
+            <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={t.inboxPlaceholder} aria-label={t.inboxLabel} />
+          </Enter>
         </form>
       </section>
 
@@ -126,7 +129,7 @@ function TodoFile({ app, todo, items, all, words, on, onSelect }: FileProps) {
         <span>{t.items(items.length)}{!usual(app.state) && ` · ${app.state}`}</span>
         {listless(todo) && <span className="dirty" title={t.freeHint}>{t.free}</span>}
         <span className="end buttons">
-          {editable(todo) && <button className="button tiny" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t.todoAdd}</button>}
+          {editable(todo) && <button className="update" aria-expanded={adding} onClick={() => setAdding(!adding)} aria-label={t.todoAdd} title={t.todoAdd}>{ADD_ICON}</button>}
           <OpenDoc app={app.name} path={todoPath(app, todo)} onNotice={on.onNotice} />
         </span>
       </div>

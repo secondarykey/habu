@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { App as api, type TodoEdited } from "../bindings/github.com/secondarykey/habu/api";
 import { Part, type AppStatus, type Todo, type TodoLine, type TodoPlace, type TodoText } from "../bindings/github.com/secondarykey/habu/status";
 import Confirm from "./Confirm";
+import Enter from "./Enter";
 import { EDIT_ICON } from "./icons";
 import { t } from "./text";
 import { message } from "./view";
@@ -201,11 +202,11 @@ type FieldsProps = {
   onChange: (text: TodoText) => void;
   onSave: () => void;
   onCancel?: () => void;
-  children?: ReactNode; // 課題の欄の右に置くもの
+  around?: (title: ReactNode) => ReactNode; // 課題の欄を包むもの
 };
 
 /** 課題・詳細・資料の欄 */
-function Fields({ text, has, row, focus, brief, onChange, onSave, onCancel, children }: FieldsProps) {
+function Fields({ text, has, row, focus, brief, onChange, onSave, onCancel, around = (title) => title }: FieldsProps) {
   const field = (name: keyof TodoText, label: string, lines = false) => (
     <textarea
       rows={1}
@@ -228,7 +229,7 @@ function Fields({ text, has, row, focus, brief, onChange, onSave, onCancel, chil
   const rest = !brief || !!(text.title || text.detail || text.docs);
   return (
     <div className="todo-fields">
-      <div>{field("title", t.todoTitle)}{children}</div>
+      <div>{around(field("title", t.todoTitle))}</div>
       {(has.hasDetail || text.detail) && rest && field("detail", t.todoDetail, !row)}
       {(has.hasDocs || text.docs) && rest && field("docs", t.todoDocs)}
     </div>
@@ -257,16 +258,19 @@ export function AddTodo({ app, todo, focus, on, onAdded }: AddProps) {
     e.preventDefault();
     add();
   };
+  const around = (title: ReactNode) => (
+    <>
+      <Enter action={t.todoAdd} disabled={!ok}>{title}</Enter>
+      {places.length > 1 && (
+        <select value={at} onChange={(e) => setChosen(Number(e.target.value))} aria-label={t.todoPlace} title={t.todoPlace}>
+          {places.map((p, i) => <option key={i} value={i}>{p.title}</option>)}
+        </select>
+      )}
+    </>
+  );
   return (
     <form className="add" onSubmit={submit}>
-      <Fields text={text} has={has} row={!todo || !places[at].box} focus={focus} brief onChange={setText} onSave={add}>
-        {places.length > 1 && (
-          <select value={at} onChange={(e) => setChosen(Number(e.target.value))} aria-label={t.todoPlace} title={t.todoPlace}>
-            {places.map((p, i) => <option key={i} value={i}>{p.title}</option>)}
-          </select>
-        )}
-        <button className="button small" disabled={!ok}>{t.todoAdd}</button>
-      </Fields>
+      <Fields text={text} has={has} row={!todo || !places[at].box} focus={focus} brief onChange={setText} onSave={add} around={around} />
     </form>
   );
 }

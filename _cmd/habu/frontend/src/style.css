@@ -215,7 +215,8 @@ dd { margin: 0; }
 .todo-files { display: flex; flex-direction: column; gap: 20px; }
 .todo-files .heading { margin-bottom: 6px; }
 form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
-.add input { flex: 1; min-width: 0; max-width: 560px; }
+.add input { flex: 1; min-width: 0; }
+form.add > .with-enter { max-width: 560px; }
 .add select { flex: 0 1 auto; min-width: 0; max-width: 40%; text-overflow: ellipsis; }
 
 .failed .link { flex: none; max-width: 40%; }
@@ -461,6 +462,12 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .todo-fields textarea { flex: none; width: 100%; max-height: 50vh; field-sizing: content; resize: none; border: 1px solid var(--line); border-radius: 6px; background: var(--field); padding: 4px 10px; font-size: 13px; color: var(--text); }
 .todo-fields > div textarea { flex: 1; width: auto; min-width: 0; }
 .add .todo-fields { max-width: 640px; }
+/* 書く欄の右端に埋め込む、キーの形のボタン。欄が下に伸びたら、最後の行に付いていく */
+.with-enter { position: relative; flex: 1; min-width: 0; display: flex; }
+.with-enter :is(input, textarea) { padding-right: 42px; }
+.enter { position: absolute; right: 5px; bottom: 5px; display: grid; place-items: center; width: 28px; height: 20px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; background: var(--panel); }
+.enter:hover:enabled { background: var(--hover); }
+.enter svg { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .title svg { margin-left: 6px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
 .title svg.open { transform: rotate(90deg); }
 .title:hover { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
