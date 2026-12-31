@@ -9,7 +9,7 @@ import Confirm from "./Confirm";
 import Files from "./Files";
 import Fold from "./Fold";
 import Graph, { guessHeight, remember } from "./Graph";
-import { EDIT_ICON, GITHUB_ICON, RUN_ICON, STAR_ICON, UPDATE_ICON, WINDOW_ICON } from "./icons";
+import { EDIT_ICON, GITHUB_ICON, LOG_ICON, RUN_ICON, STAR_ICON, UPDATE_ICON, WINDOW_ICON } from "./icons";
 import { Edit } from "./Register";
 import RunMark from "./RunMark";
 import OpenDoc from "./OpenDoc";
@@ -273,11 +273,12 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
         <div className="buttons">
           {(app.commands ?? []).map((c) => {
             const r = runs.find((x) => x.name === c.name);
-            const hint = r && `${runText(r)} ${when(r.end ?? r.start)}\n${t.openLog(c.name)}`;
+            const news = r && (r.state === RunState.Running || r.unseen); // 終わったことに気づいたら、成否は出さない
+            const hint = news ? `${runText(r)} ${when(r.end ?? r.start)}\n${t.openLog(c.name)}` : t.openLog(c.name);
             return (
               <span key={c.name} className="command">
                 <button className="button run" onClick={() => onRun(c)} disabled={r?.state === RunState.Running} title={c.command}>{RUN_ICON}<span className="line">{c.name}</span></button>
-                {r && <button className="button icon" onClick={() => onLog(c.name)} aria-label={hint} title={hint}><RunMark state={r.state} /></button>}
+                {r && <button className="button icon" onClick={() => onLog(c.name)} aria-label={hint} title={hint}>{news ? <RunMark state={r.state} /> : LOG_ICON}</button>}
               </span>
             );
           })}

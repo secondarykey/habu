@@ -44,8 +44,12 @@ func TestRunCommand(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if len(now.News) != 1 || now.News[0].State != runs.Failed || now.News[0].Code != 2 || now.News[0].Dir != r.Apps[0].Dir {
+	x := now.Latest[0]
+	if len(now.Latest) != 1 || !x.Unseen || x.State != runs.Failed || x.Code != 2 || x.Dir != r.Apps[0].Dir {
 		t.Fatalf("%+v", now)
+	}
+	if err := a.SeenCommand(x.Dir, x.ID); err != nil || a.CommandRuns().Latest[0].Unseen {
+		t.Errorf("気づいたのに残っている: %v", err)
 	}
 	l, err := a.CommandLog("Tools/foo", c.Name, "", "")
 	if err != nil || l.Text != "hello\n" || l.Same || len(l.History) != 1 {

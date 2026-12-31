@@ -54,6 +54,8 @@ type Run struct {
 	End   *time.Time `json:"end"` // 動いている間と、いつ終わったか分からないときは null
 	State State      `json:"state"`
 	Code  int        `json:"code"` // 終了コード
+
+	Unseen bool `json:"unseen"` // 終わったことに、まだ気づいていない。Seen で消える
 }
 
 // info は run.json に残すもの。
@@ -64,7 +66,7 @@ type info struct {
 	Start   time.Time `json:"start"`
 	Process process   `json:"process"`
 	Stopped bool      `json:"stopped,omitempty"`
-	Told    bool      `json:"told,omitempty"` // 終わったことを画面に出した
+	Told    bool      `json:"told,omitempty"` // 終わったことに気づいた
 }
 
 // process は動かしたプロセス。番号は使い回されるので、始まった時刻も合わせて見分ける。
@@ -248,27 +250,32 @@ func (r *Runs) clean() {
 	r.all = keep
 }
 
-// Latest は、コマンドごとに最後に動かしたもの。news は、そのうち終わったことをまだ知らせていないもの(1度だけ返す)。
-func (r *Runs) Latest() (latest, news []Run) {
+// Latest は、コマンドごとに最後に動かしたもの。
+func (r *Runs) Latest() []Run {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.check()
-	latest, news = []Run{}, []Run{}
+	out := []Run{}
 	for _, e := range r.all {
-		if r.last(e.run.Dir, e.run.Name) != e {
-			continue
-		}
-		latest = append(latest, e.run)
-		if e.run.State == Running || e.Told {
-			continue
-		}
-		news = append(news, e.run)
-		e.Told = true
-		if err := r.save(e); err != nil {
-			log.Warn("コマンドの記録を残せません", "name", e.Name, "err", err)
+		if r.last(e.run.Dir, e.run.Name) == e {
+			x := e.run
+			x.Unseen = x.State != Running && !e.Told
+			out = append(out, x)
 		}
 	}
-	return latest, news
+	return out
+}
+
+// Seen は、dir で動かした id が終わったことに気づいたと残す。habu を開き直しても、もう知らせない。
+func (r *Runs) Seen(dir, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, err := r.find(dir, id)
+	if err != nil || e.Told || e.run.State == Running {
+		return err
+	}
+	e.Told = true
+	return r.save(e)
 }
 
 // History は dir のコマンド name を動かしたもの。新しいほうから。
@@ -306,7 +313,7 @@ func (r *Runs) Stop(dir, id string) error {
 	if err := e.Process.kill(); err != nil && e.Process.alive() {
 		return fmt.Errorf(lang.T("止められませんでした: %w", "Could not stop it: %w"), err)
 	}
-	e.Stopped, e.Told = true, true // 自分で止めたので、知らせない
+	e.Stopped, e.Told = true, true // 自分で止めたので、気づいている
 	log.Notice("コマンドを止めました", "name", e.Name, "dir", e.Dir)
 	return r.save(e)
 }

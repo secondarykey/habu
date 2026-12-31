@@ -259,6 +259,13 @@ export function SaveSettings(s: $models.Settings): $CancellablePromise<$models.S
 }
 
 /**
+ * SeenCommand は、フォルダ dir で動かした id が終わったことに気づいたと残す。登録を外したものでもよい。
+ */
+export function SeenCommand(dir: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(3865396242, dir, id);
+}
+
+/**
  * SetFavorite は app を、お気に入りにするか外し、変えた状態を返す。
  */
 export function SetFavorite(app: string, on: boolean): $CancellablePromise<status$0.AppStatus | null> {

@@ -87,7 +87,7 @@ func TestStart(t *testing.T) {
 	}
 }
 
-// habu が途中で強制終了されても最後まで進み、次に開いた habu で成否と出力が分かり、1度だけ知らせること
+// habu が途中で強制終了されても最後まで進み、次に開いた habu で成否と出力が分かること。気づくまでは、開き直しても知らせること
 func TestKilled(t *testing.T) {
 	dir, data := workDir(t), t.TempDir()
 	exe, err := os.Executable()
@@ -114,20 +114,29 @@ func TestKilled(t *testing.T) {
 	habu.Process.Kill()
 	habu.Wait()
 	r = Open(data)
-	if latest, news := r.Latest(); len(latest) != 1 || latest[0].State != Running || len(news) != 0 {
-		t.Fatalf("habu が終わったあと: %+v, %+v", latest, news)
+	if latest := r.Latest(); len(latest) != 1 || latest[0].State != Running || latest[0].Unseen {
+		t.Fatalf("habu が終わったあと: %+v", latest)
 	}
 	os.WriteFile(flag, nil, 0o600)
-	var latest, news []Run
-	until(t, "続き", func() bool { latest, news = r.Latest(); return latest[0].State != Running })
-	if len(news) != 1 || news[0].State != Failed || news[0].Code != 7 {
-		t.Errorf("%+v, %+v", latest, news)
+	var latest []Run
+	until(t, "続き", func() bool { latest = r.Latest(); return latest[0].State != Running })
+	if !latest[0].Unseen || latest[0].State != Failed || latest[0].Code != 7 {
+		t.Errorf("%+v", latest)
 	}
 	if s, _, _, err := r.Output(dir, latest[0].ID); err != nil || s != "start\nend\n" {
 		t.Errorf("%q, %v", s, err)
 	}
-	if latest, news := Open(data).Latest(); len(latest) != 1 || latest[0].State != Failed || len(news) != 0 {
-		t.Errorf("もう一度知らせた: %+v, %+v", latest, news)
+	r = Open(data)
+	if latest := r.Latest(); len(latest) != 1 || !latest[0].Unseen {
+		t.Errorf("気づいていないのに、開き直すと消えた: %+v", latest)
+	}
+	if err := r.Seen(dir, latest[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*Runs{r, Open(data)} {
+		if latest := r.Latest(); len(latest) != 1 || latest[0].State != Failed || latest[0].Unseen {
+			t.Errorf("気づいたのに、もう一度知らせた: %+v", latest)
+		}
 	}
 }
 
@@ -165,10 +174,10 @@ func TestStop(t *testing.T) {
 		t.Errorf("%+v, %q", x, s)
 	}
 	until(t, "中のプロセス", func() bool { return !process{pid, at}.alive() })
-	if _, news := r.Latest(); len(news) != 0 {
-		t.Errorf("止めたのに知らせた: %+v", news)
+	if latest := r.Latest(); latest[0].Unseen {
+		t.Errorf("止めたのに知らせた: %+v", latest)
 	}
-	if latest, _ := Open(r.dir).Latest(); len(latest) != 1 || latest[0].State != Stopped {
+	if latest := Open(r.dir).Latest(); len(latest) != 1 || latest[0].State != Stopped {
 		t.Errorf("開き直すと変わった: %+v", latest)
 	}
 }

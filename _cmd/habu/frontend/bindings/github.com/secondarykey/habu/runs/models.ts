@@ -33,6 +33,11 @@ export interface Run {
      * 終了コード
      */
     "code": number;
+
+    /**
+     * 終わったことに、まだ気づいていない。Seen で消える
+     */
+    "unseen": boolean;
 }
 
 /**

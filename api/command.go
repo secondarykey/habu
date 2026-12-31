@@ -34,14 +34,13 @@ func (a *App) RunCommand(app string, c status.Command) error {
 // CommandRuns は、動かしたコマンドの今。
 type CommandRuns struct {
 	Latest []runs.Run `json:"latest"` // コマンドごとに、最後に動かしたもの
-	News   []runs.Run `json:"news"`   // Latest のうち、終わったことをまだ画面に出していないもの。1度だけ返す
 }
 
 // CommandRuns は、動かしたコマンドが今どうなっているかを返す。
-func (a *App) CommandRuns() CommandRuns {
-	latest, news := a.runs.Latest()
-	return CommandRuns{Latest: latest, News: news}
-}
+func (a *App) CommandRuns() CommandRuns { return CommandRuns{Latest: a.runs.Latest()} }
+
+// SeenCommand は、フォルダ dir で動かした id が終わったことに気づいたと残す。登録を外したものでもよい。
+func (a *App) SeenCommand(dir, id string) error { return a.runs.Seen(dir, id) }
 
 // CommandLog は、動かしたコマンド1回分の出力。
 type CommandLog struct {

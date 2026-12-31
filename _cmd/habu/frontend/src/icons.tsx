@@ -5,6 +5,8 @@ export const WINDOW_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path
 export const UP_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 13V3.5M4 7.5L8 3.5L12 7.5" /></svg>;
 export const DOWN_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 3V12.5M4 8.5L8 12.5L12 8.5" /></svg>;
 export const REMOVE_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4L12 12M12 4L4 12" /></svg>;
+/** コマンドの出力 */
+export const LOG_ICON = <svg className="run-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 3.5H11.5M2.5 7H11.5M2.5 10.5H8" /></svg>;
 /** コマンドを動かす */
 export const RUN_ICON = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8L9.8 6L3 10.2Z" /></svg>;
 /** コミット */

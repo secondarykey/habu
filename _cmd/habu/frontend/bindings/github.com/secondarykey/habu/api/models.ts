@@ -59,11 +59,6 @@ export interface CommandRuns {
      * コマンドごとに、最後に動かしたもの
      */
     "latest": runs$0.Run[] | null;
-
-    /**
-     * Latest のうち、終わったことをまだ画面に出していないもの。1度だけ返す
-     */
-    "news": runs$0.Run[] | null;
 }
 
 /**
