@@ -11,7 +11,7 @@ info:
   description: "Habu"
   copyright: "(c) 2026 secondarykey"
   comments: "手元のリポジトリを横断して見る"
-  version: "0.4.1"
+  version: "0.4.2"
 
 # Dev mode configuration
 dev_mode:
