@@ -6,7 +6,7 @@ export const UP_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="
 export const DOWN_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 3V12.5M4 8.5L8 12.5L12 8.5" /></svg>;
 export const ADD_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 3V13M3 8H13" /></svg>;
 /** Enter キー */
-export const ENTER_ICON = <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11.5 3V7.5H3M5.8 4.7L3 7.5L5.8 10.3" /></svg>;
+export const ENTER_ICON = <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M11.5 3V7.5H3M5.8 4.7L3 7.5L5.8 10.3" /></svg>;
 export const REMOVE_ICON = <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4L12 12M12 4L4 12" /></svg>;
 /** コマンドの出力 */
 export const LOG_ICON = <svg className="run-mark" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 3.5H11.5M2.5 7H11.5M2.5 10.5H8" /></svg>;

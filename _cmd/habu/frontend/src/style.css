@@ -462,12 +462,12 @@ form.add > .with-enter { max-width: 560px; }
 .todo-fields textarea { flex: none; width: 100%; max-height: 50vh; field-sizing: content; resize: none; border: 1px solid var(--line); border-radius: 6px; background: var(--field); padding: 4px 10px; font-size: 13px; color: var(--text); }
 .todo-fields > div textarea { flex: 1; width: auto; min-width: 0; }
 .add .todo-fields { max-width: 640px; }
-/* 書く欄の右端に埋め込む、キーの形のボタン。欄が下に伸びたら、最後の行に付いていく */
+/* 書く欄の右端に埋め込む、Enter の矢印のボタン。枠も背景も付けず、欄に溶け込ませる。欄が下に伸びたら、最後の行に付いていく */
 .with-enter { position: relative; flex: 1; min-width: 0; display: flex; }
 .with-enter :is(input, textarea) { padding-right: 42px; }
-.enter { position: absolute; right: 5px; bottom: 5px; display: grid; place-items: center; width: 28px; height: 20px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; background: var(--panel); }
-.enter:hover:enabled { background: var(--hover); }
-.enter svg { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.enter { position: absolute; right: 5px; bottom: 5px; display: grid; place-items: center; width: 28px; height: 20px; border-radius: 4px; }
+.enter:hover:enabled svg { stroke: var(--strong); }
+.enter svg { fill: none; stroke: var(--sub); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .title svg { margin-left: 6px; fill: none; stroke: var(--sub); stroke-width: 1.5; }
 .title svg.open { transform: rotate(90deg); }
 .title:hover { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
