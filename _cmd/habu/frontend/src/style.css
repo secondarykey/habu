@@ -455,6 +455,7 @@ form.add { display: flex; gap: 8px; margin-top: 8px; color: inherit; }
 .tools svg { fill: none; stroke: var(--sub); stroke-width: 1.2; stroke-linejoin: round; }
 .tools button:hover svg { stroke: var(--text); }
 .editor { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.editor label { display: flex; align-items: center; gap: 6px; margin-right: 8px; font-size: 12px; cursor: pointer; }
 .todo-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .todo-fields > div { display: flex; align-items: flex-start; gap: 8px; }
 .todo-fields textarea { flex: none; width: 100%; max-height: 50vh; field-sizing: content; resize: none; border: 1px solid var(--line); border-radius: 6px; background: var(--field); padding: 4px 10px; font-size: 13px; color: var(--text); }

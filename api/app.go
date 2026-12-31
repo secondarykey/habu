@@ -360,7 +360,7 @@ type TodoEdited struct {
 	Note  string            `json:"note"`  // TODO.md を新しく作ったが、git add できなかった理由。無ければ空
 }
 
-// TodoSource は課題の文を、書いてあるままの形で、書ける欄と一緒に返す。
+// TodoSource は課題の文と、作業中かを、書いてあるままの形で、書ける欄と一緒に返す。
 func (a *App) TodoSource(app, file string, ref status.TodoRef) (*status.TodoSourceText, error) {
 	s, err := a.find(app)
 	if err != nil {
@@ -386,9 +386,9 @@ func (a *App) CreateTodo(app string, text status.TodoText) (*TodoEdited, error) 
 	return a.editTodo(app, "", "作りました", func() (*status.TodoChange, error) { return status.CreateTodo(s.Dir, text) })
 }
 
-// SetTodo は課題の文を書き換える。
-func (a *App) SetTodo(app, file string, ref status.TodoRef, text status.TodoText) (*TodoEdited, error) {
-	return a.editTodo(app, file, "書き換えました", func() (*status.TodoChange, error) { return status.SetTodo(file, ref, text) })
+// SetTodo は課題の文と、作業中かを書き換える。
+func (a *App) SetTodo(app, file string, ref status.TodoRef, edit status.TodoEdit) (*TodoEdited, error) {
+	return a.editTodo(app, file, "書き換えました", func() (*status.TodoChange, error) { return status.SetTodo(file, ref, edit) })
 }
 
 // FinishTodo は課題を済みにする。行は残る。

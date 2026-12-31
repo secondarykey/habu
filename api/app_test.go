@@ -562,7 +562,7 @@ func TestEditTodo(t *testing.T) {
 	if len(todo.Items) != 1 {
 		t.Error("画面に渡した結果を書き換えた")
 	}
-	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, status.TodoText{Title: "変えた"})
+	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, status.TodoEdit{TodoText: status.TodoText{Title: "変えた"}})
 	if err != nil || !slices.Equal(texts(set), []string{"変えた", "足した"}) {
 		t.Fatalf("%+v, %v", set, err)
 	}
@@ -626,7 +626,7 @@ func TestCommitTodo(t *testing.T) {
 		}
 		return
 	}
-	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, status.TodoText{Title: "変えた"})
+	set, err := a.SetTodo(app, todo.File, todo.Items[0].TodoRef, status.TodoEdit{TodoText: status.TodoText{Title: "変えた"}})
 	if err != nil || !slices.Equal(paths(set.App), []string{"TODO.md", "a.txt"}) {
 		t.Fatalf("%+v, %v", set, err)
 	}

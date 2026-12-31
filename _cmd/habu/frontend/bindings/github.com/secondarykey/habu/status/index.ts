@@ -36,6 +36,7 @@ export type {
     Report,
     SetupInfo,
     Todo,
+    TodoEdit,
     TodoLine,
     TodoPlace,
     TodoRef,

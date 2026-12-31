@@ -24,6 +24,7 @@ var (
 	mdLinkRe   = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	openMarks  = map[string]bool{"⬜": true, "🔧": true, "🟡": true, "🔴": true}
 	doneMarks  = map[string]bool{"✅": true, "❌": true} // ⏸ は止めているだけ
+	doingMark  = "🔧"
 	statusLine = regexp.MustCompile(`^状態[:：]`)
 	// 見出しの課題のうち、終わった・やらないと決めたもの
 	closedHeadRe = regexp.MustCompile(`対象外|完了|済み|やらない|見送`)
@@ -56,6 +57,7 @@ type todoEntry struct {
 	at, end int  // 行の範囲(end は含まない)。チェックボックスは、続きの行も入れる
 	row     bool // 表の行
 	open    bool
+	doing   bool     // 🔧 の行
 	nested  bool     // チェックボックスの中に、別のチェックボックスがある
 	cols    todoCols // 表の行なら、列の場所
 	text    TodoText // 書いてあるままの文
@@ -171,7 +173,7 @@ func readTodo(b []byte) *todoDoc {
 			table, cols = i, colsOf(l)
 		}
 		if m := rowRe.FindStringSubmatch(l); m != nil {
-			e := todoEntry{at: i, end: i + 1, row: true, open: openMarks[m[1]], cols: cols, text: rowTextOf(l, cols)}
+			e := todoEntry{at: i, end: i + 1, row: true, open: openMarks[m[1]], doing: m[1] == doingMark, cols: cols, text: rowTextOf(l, cols)}
 			e.key = d.key(e)
 			d.marked = append(d.marked, e)
 			marks = true

@@ -58,11 +58,19 @@ func refOf(t *testing.T, file, text string) TodoRef {
 // 触った行だけが変わり、元に戻せること
 func TestEditTodo(t *testing.T) {
 	set := func(text string) func(string, TodoRef) (*TodoChange, error) {
-		return func(f string, r TodoRef) (*TodoChange, error) { return SetTodo(f, r, lines(text)) }
+		return func(f string, r TodoRef) (*TodoChange, error) { return SetTodo(f, r, TodoEdit{TodoText: lines(text)}) }
 	}
 	fields := func(title, detail, docs string) func(string, TodoRef) (*TodoChange, error) {
-		return func(f string, r TodoRef) (*TodoChange, error) { return SetTodo(f, r, TodoText{title, detail, docs}) }
+		return func(f string, r TodoRef) (*TodoChange, error) {
+			return SetTodo(f, r, TodoEdit{TodoText: TodoText{title, detail, docs}})
+		}
 	}
+	mark := func(title string, doing bool) func(string, TodoRef) (*TodoChange, error) {
+		return func(f string, r TodoRef) (*TodoChange, error) {
+			return SetTodo(f, r, TodoEdit{TodoText{Title: title, Docs: "[資料](a.md)"}, &doing})
+		}
+	}
+	paused := strings.Replace(table, "⬜ | 一", "🟡 | 一", 1)
 	drop := strings.Replace(table, "作業中", "作業中(済んだら行を消す)", 1) // 決まりがあっても消さない
 	for _, c := range []struct {
 		name, body, item string
@@ -71,6 +79,10 @@ func TestEditTodo(t *testing.T) {
 	}{
 		{"表の文", table, "一つ目", fields(" 二行に\n書いた|文 ", "", "[資料](a.md)"), "一つ目", `二行に 書いた\|文`},
 		{"もう逃がしてある |", table, "`a", set(`c\|d`), "`a\\|b` を直す", `c\|d`},
+		{"作業中に", table, "一つ目", mark("一つ目", true), "| ⬜ | 一つ目", "| 🔧 | 一つ目"},
+		{"文も変えて作業中に", table, "一つ目", mark("変えた", true), "| ⬜ | 一つ目", "| 🔧 | 変えた"},
+		{"作業中をやめる", strings.Replace(table, "⬜ | 一", "🔧 | 一", 1), "一つ目", mark("一つ目", false), "| 🔧 | 一つ目", "| ⬜ | 一つ目"},
+		{"作業中でない別の印は残す", paused, "一つ目", mark("変えた", false), "| 🟡 | 一つ目", "| 🟡 | 変えた"},
 		{"表を済みに", table, "一つ目", FinishTodo, "| ⬜ | 一つ目", "| ✅ | 一つ目"},
 		{"済んだら消す表も済みに", drop, "一つ目", FinishTodo, "| ⬜ | 一つ目", "| ✅ | 一つ目"},
 		{"表の行を消す", table, "`a", RemoveTodo, "| 🔧 | `a\\|b` を直す | |\n", ""},
@@ -243,7 +255,7 @@ func TestEditTodoChanged(t *testing.T) {
 		}
 		write(t, file, body)
 		for _, edit := range []func(string, TodoRef) (*TodoChange, error){FinishTodo, RemoveTodo,
-			func(f string, r TodoRef) (*TodoChange, error) { return SetTodo(f, r, lines("x")) }} {
+			func(f string, r TodoRef) (*TodoChange, error) { return SetTodo(f, r, TodoEdit{TodoText: lines("x")}) }} {
 			if _, err := edit(file, ref); err == nil {
 				t.Errorf("%s のに書き換えた", name)
 			}
@@ -259,8 +271,8 @@ func TestEditTodoRefuses(t *testing.T) {
 	file := todoFile(t, boxes, "\n")
 	for name, err := range map[string]error{
 		"子のある課題を消す":   second(RemoveTodo(file, refOf(t, file, "親"))),
-		"文に別の課題を書く":   second(SetTodo(file, refOf(t, file, "子"), lines("子\n- [ ] 孫"))),
-		"閉じていない囲みを書く": second(SetTodo(file, refOf(t, file, "一つ目"), lines("一つ目\n```\nコード"))),
+		"文に別の課題を書く":   second(SetTodo(file, refOf(t, file, "子"), TodoEdit{TodoText: lines("子\n- [ ] 孫")})),
+		"閉じていない囲みを書く": second(SetTodo(file, refOf(t, file, "一つ目"), TodoEdit{TodoText: lines("一つ目\n```\nコード")})),
 	} {
 		if err == nil {
 			t.Errorf("%s ことができた", name)
@@ -272,11 +284,31 @@ func TestEditTodoRefuses(t *testing.T) {
 	if want := lines("一つ目\n続きの行\n  さらに下げた行\n\n空行のあとの続き"); err != nil || text.TodoText != want || text.TodoFields != (TodoFields{HasDetail: true}) {
 		t.Fatalf("%+v, %v", text, err)
 	}
-	if c, err := SetTodo(file, ref, text.TodoText); c != nil || err != nil {
+	if c, err := SetTodo(file, ref, text.TodoEdit); c != nil || err != nil {
 		t.Errorf("%+v, %v", c, err)
+	}
+	// チェックボックスには作業中の印が無い
+	doing := true
+	if _, err := SetTodo(file, ref, TodoEdit{text.TodoText, &doing}); err == nil || text.Doing != nil {
+		t.Errorf("チェックボックスを作業中にした: %+v", text)
 	}
 	if read(t, file) != boxes {
 		t.Error("書き換えた")
+	}
+}
+
+// 今の印が分かり、変えなければ何も書かないこと
+func TestTodoDoing(t *testing.T) {
+	file := todoFile(t, table, "\n")
+	for item, want := range map[string]bool{"一つ目": false, "`a": true} {
+		ref := refOf(t, file, item)
+		x, err := TodoSource(file, ref)
+		if err != nil || x.Doing == nil || *x.Doing != want {
+			t.Fatalf("%s: %+v, %v", item, x, err)
+		}
+		if c, err := SetTodo(file, ref, x.TodoEdit); c != nil || err != nil {
+			t.Errorf("%s: %+v, %v", item, c, err)
+		}
 	}
 }
 
@@ -350,7 +382,7 @@ func TestTodoColumns(t *testing.T) {
 		{"欄の足りない行", "短い行", TodoText{"短い行", "", "c"}, "短い行 |\n", "短い行 | | c |\n"},
 	} {
 		write(t, file, wide)
-		if _, err := SetTodo(file, refOf(t, file, c.item), c.text); err != nil {
+		if _, err := SetTodo(file, refOf(t, file, c.item), TodoEdit{TodoText: c.text}); err != nil {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		if got, want := read(t, file), strings.Replace(wide, c.old, c.new, 1); got != want {

@@ -273,10 +273,10 @@ export function SetFavorite(app: string, on: boolean): $CancellablePromise<statu
 }
 
 /**
- * SetTodo は課題の文を書き換える。
+ * SetTodo は課題の文と、作業中かを書き換える。
  */
-export function SetTodo(app: string, file: string, ref: status$0.TodoRef, text: status$0.TodoText): $CancellablePromise<$models.TodoEdited | null> {
-    return $Call.ByID(4207538662, app, file, ref, text);
+export function SetTodo(app: string, file: string, ref: status$0.TodoRef, edit: status$0.TodoEdit): $CancellablePromise<$models.TodoEdited | null> {
+    return $Call.ByID(4207538662, app, file, ref, edit);
 }
 
 /**
@@ -301,7 +301,7 @@ export function StopCommand(app: string, id: string): $CancellablePromise<void> 
 }
 
 /**
- * TodoSource は課題の文を、書いてあるままの形で、書ける欄と一緒に返す。
+ * TodoSource は課題の文と、作業中かを、書いてあるままの形で、書ける欄と一緒に返す。
  */
 export function TodoSource(app: string, file: string, ref: status$0.TodoRef): $CancellablePromise<status$0.TodoSourceText | null> {
     return $Call.ByID(3295990931, app, file, ref);

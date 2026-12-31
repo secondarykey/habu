@@ -828,6 +828,20 @@ export interface Todo {
     "sections": TodoPlace[] | null;
 }
 
+/**
+ * TodoEdit は課題の文と、作業中(🔧)か。
+ */
+export interface TodoEdit {
+    "title": string;
+    "detail": string;
+    "docs": string;
+
+    /**
+     * nil なら印は変えない。チェックボックスには作業中の印が無いので、いつも nil
+     */
+    "doing": boolean | null;
+}
+
 export interface TodoLine {
     /**
      * /do アプリ 番号 の番号。済みなら 0
@@ -904,12 +918,17 @@ export interface TodoRef {
 }
 
 /**
- * TodoSourceText は書き換える前の課題の文と、書ける欄。
+ * TodoSourceText は書き換える前の課題と、書ける欄。
  */
 export interface TodoSourceText {
     "title": string;
     "detail": string;
     "docs": string;
+
+    /**
+     * nil なら印は変えない。チェックボックスには作業中の印が無いので、いつも nil
+     */
+    "doing": boolean | null;
     "hasDetail": boolean;
     "hasDocs": boolean;
 }

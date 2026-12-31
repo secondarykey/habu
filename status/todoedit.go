@@ -28,9 +28,15 @@ type TodoText struct {
 	Docs   string `json:"docs"`
 }
 
-// TodoSourceText は書き換える前の課題の文と、書ける欄。
-type TodoSourceText struct {
+// TodoEdit は課題の文と、作業中(🔧)か。
+type TodoEdit struct {
 	TodoText
+	Doing *bool `json:"doing"` // nil なら印は変えない。チェックボックスには作業中の印が無いので、いつも nil
+}
+
+// TodoSourceText は書き換える前の課題と、書ける欄。
+type TodoSourceText struct {
+	TodoEdit
 	TodoFields
 }
 
@@ -49,7 +55,7 @@ func errTodoChanged() error {
 	return errors.New(lang.T("TODO.md がほかで変わっていたので、書き換えませんでした", "TODO.md was changed elsewhere, so nothing was written"))
 }
 
-// TodoSource は課題の文を、SetTodo に渡す形で返す。
+// TodoSource は課題を、SetTodo に渡す形で返す。
 func TodoSource(file string, ref TodoRef) (*TodoSourceText, error) {
 	d, _, err := openTodo(file)
 	if err != nil {
@@ -59,7 +65,11 @@ func TodoSource(file string, ref TodoRef) (*TodoSourceText, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &TodoSourceText{e.text, e.fields()}, nil
+	s := &TodoSourceText{TodoEdit{TodoText: e.text}, e.fields()}
+	if e.row && e.open {
+		s.Doing = &e.doing
+	}
+	return s, nil
 }
 
 func (e *todoEntry) fields() TodoFields {
@@ -177,12 +187,16 @@ func AddTodo(file string, at int, place TodoPlace, text TodoText) (*TodoChange, 
 	})
 }
 
-// SetTodo は課題の文を書き換える。変わった欄だけを書き、印とほかの欄は変えない。
-func SetTodo(file string, ref TodoRef, text TodoText) (*TodoChange, error) {
+// SetTodo は課題の文と、作業中かを書き換える。変わった欄だけを書き、ほかの欄は変えない。作業中をやめると ⬜ に戻す。
+func SetTodo(file string, ref TodoRef, edit TodoEdit) (*TodoChange, error) {
+	text := edit.TodoText
 	return editTodo(file, func(d *todoDoc) (*todoPatch, error) {
 		e, err := d.find(ref)
 		if err != nil {
 			return nil, err
+		}
+		if edit.Doing != nil && !(e.row && e.open) { // 書いている間に表ではなくなった
+			return nil, errTodoChanged()
 		}
 		l := lineText(d.lines[e.at])
 		if e.row {
@@ -196,6 +210,13 @@ func SetTodo(file string, ref TodoRef, text TodoText) (*TodoChange, error) {
 				if c.old != c.new {
 					l = setCell(l, c.at, c.new)
 				}
+			}
+			if edit.Doing != nil && *edit.Doing != e.doing {
+				mark := "⬜"
+				if *edit.Doing {
+					mark = doingMark
+				}
+				l = setCell(l, 0, mark)
 			}
 			return &todoPatch{at: e.at, end: e.end, text: text, open: e.open, lines: []string{l}}, nil
 		}

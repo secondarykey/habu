@@ -46,7 +46,7 @@ function useEdit(app: AppStatus, { onApp, onEdited, onNotice }: OnTodo) {
 }
 
 type ListProps = { app: AppStatus; todo: Todo; items: TodoLine[]; words?: string[]; on: OnTodo };
-type Editing = { item: TodoLine; text: TodoText; has: TodoFields };
+type Editing = { item: TodoLine; text: TodoText; doing: boolean | null; has: TodoFields }; // doing は、作業中の印が無い形(チェックボックス)なら null
 
 /** 1つの TODO.md の課題。詳細と資料は、課題を押すと出す。words(絞り込みの言葉)が詳細か資料にだけあるものは、はじめから出しておく */
 export default function TodoList({ app, todo, items, words = [], on }: ListProps) {
@@ -60,16 +60,23 @@ export default function TodoList({ app, todo, items, words = [], on }: ListProps
   const start = (item: TodoLine) => {
     api
       .TodoSource(app.name, todo.file, ref(item))
-      .then((x) => x && setEditing({ item, text: { title: x.title, detail: x.detail, docs: x.docs }, has: x }))
+      .then((x) => x && setEditing({ item, text: { title: x.title, detail: x.detail, docs: x.docs }, doing: x.doing ?? null, has: x }))
       .catch((e) => on.onNotice(message(e)));
   };
   const save = async () => {
-    if (editing && (await run(() => api.SetTodo(app.name, todo.file, ref(editing.item), editing.text), t.todoSet))) setEditing(null);
+    if (editing && (await run(() => api.SetTodo(app.name, todo.file, ref(editing.item), { ...editing.text, doing: editing.doing }), t.todoSet))) setEditing(null);
   };
+  const submit = () => !busy && editing && filled(editing.text) && save();
   const form = editing && (
     <div className="editor">
-      <Fields text={editing.text} has={editing.has} row={editing.item.row} focus onChange={(text) => setEditing({ ...editing, text })} onSave={() => !busy && filled(editing.text) && save()} onCancel={() => setEditing(null)} />
+      <Fields text={editing.text} has={editing.has} row={editing.item.row} focus onChange={(text) => setEditing({ ...editing, text })} onSave={submit} onCancel={() => setEditing(null)} />
       <span className="buttons">
+        {editing.doing !== null && (
+          <label onKeyDown={(e) => (e.key === "Enter" ? submit() : e.key === "Escape" && setEditing(null))}>
+            <input type="checkbox" checked={editing.doing} onChange={(e) => setEditing({ ...editing, doing: e.target.checked })} />
+            {t.inProgress}
+          </label>
+        )}
         <button className="button small" onClick={save} disabled={busy || !filled(editing.text)}>{t.save}</button>
         <button className="button small" onClick={() => setEditing(null)}>{t.cancel}</button>
       </span>

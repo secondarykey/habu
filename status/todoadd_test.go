@@ -53,7 +53,7 @@ func TestCreateTodoAdds(t *testing.T) {
 		dir := repo(t)
 		commit(t, dir, 0, "a.txt", "a\n")
 		c := create(t, dir, true, "")
-		if _, err := SetTodo(c.File, refOf(t, c.File, "一つ目"), TodoText{Title: "変えた"}); err != nil {
+		if _, err := SetTodo(c.File, refOf(t, c.File, "一つ目"), TodoEdit{TodoText: TodoText{Title: "変えた"}}); err != nil {
 			t.Fatal(err)
 		}
 		if got := status(t, dir); !strings.Contains(got, "AM TODO.md") {

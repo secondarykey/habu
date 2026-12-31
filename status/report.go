@@ -190,7 +190,7 @@ func todosOf(a *App) []Todo {
 }
 
 func todoLine(n int, it TodoItem) TodoLine {
-	return TodoLine{Number: n, Doing: it.Mark == "🔧", Mark: it.Mark, Text: CleanText(it.Text), Detail: CleanText(it.Detail), Docs: docsText(it.Docs), Row: it.Row, TodoRef: TodoRef{it.Line, it.Key}}
+	return TodoLine{Number: n, Doing: it.Mark == doingMark, Mark: it.Mark, Text: CleanText(it.Text), Detail: CleanText(it.Detail), Docs: docsText(it.Docs), Row: it.Row, TodoRef: TodoRef{it.Line, it.Key}}
 }
 
 // docsText は資料の欄を読める形にする。リンクは行き先も残す。
