@@ -130,7 +130,7 @@ func DeleteBranch(dir, name string) (string, error) {
 	}
 	i := slices.IndexFunc(g.Merged, func(m MergedBranch) bool { return m.Name == name && m.Safe })
 	if i < 0 {
-		return "", fmt.Errorf(lang.T("%s は、今は「消してよい」ではないので、消しませんでした", "%s was not deleted because it is no longer safe to delete"), name)
+		return "", fmt.Errorf(lang.T("%s は、今は「消してよい」ではないので、削除しませんでした", "%s was not deleted because it is no longer safe to delete"), name)
 	}
 	// 調べてから消すまでに変わっても、git がもう一度確かめて断るように、-D や update-ref は使わない
 	if _, err := gitRaw(dir, "branch", "-d", "--", name); err != nil {

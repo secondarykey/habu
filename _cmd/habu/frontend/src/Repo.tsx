@@ -409,7 +409,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
                           <li key={m.name} className="merged" title={m.safe ? t.deletableHint(m.name) : m.last.subject}>
                             <span className="mono wrap">{m.name}</span>
                             <span className={"end " + (m.safe ? "safe" : "sub")}>{m.safe ? t.deletable : t.check}</span>
-                            {m.safe && <button className="button tiny" onClick={() => setAsking(m)} disabled={!!deleting} aria-label={t.branchDeleteOf(m.name)}>{t.branchDelete}</button>}
+                            {m.safe && <button className="button tiny delete" onClick={() => setAsking(m)} disabled={!!deleting} aria-label={t.branchDeleteOf(m.name)}>{t.branchDelete}</button>}
                             <span className="why wrap"><span className="mono">{m.last.hash}</span> {whereMerged(m)}</span>
                           </li>
                         ))}
@@ -440,6 +440,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
           title={t.branchDeleteTitle(asking.name)}
           lines={[asking.notIn ? t.branchOnlyHere(asking.in, asking.notIn) : t.branchKept(asking.in), ...(g?.remote ? [t.branchOriginStays] : [])]}
           action={t.branchDelete}
+          danger
           onDone={() => deleteBranch(asking.name)}
           onCancel={() => setAsking(null)}
         />,
