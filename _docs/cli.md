@@ -28,7 +28,7 @@ habu-cli todo create             # 今いるフォルダに TODO.md のひな形
 | `stale` | 放置中。30 日より長く動いていないのに、未コミット・未push・取り込んでいない枝がある |
 | `clean` | 残っているものは無い |
 | `noGit` | Git で管理していない |
-| `error` | フォルダが見つからないか、Git の状態を調べられなかった(理由は `error`) |
+| `error` | フォルダが見つからないか、Git の状態を調べられなかった(理由は `error`。フォルダが見つからないときは `missing` が `true`) |
 
 - `git.main` は、手元の `main` が `origin/main` より古いときだけ入る(古くなければ `null`)。`behind` は遅れているコミットの数
 - `git.merged` は取り込み済みのブランチ。`safe` なら `git branch -d` で消してよく、失われるコミットは無い。`in` は入っているブランチ

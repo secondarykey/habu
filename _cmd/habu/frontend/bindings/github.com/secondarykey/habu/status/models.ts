@@ -74,6 +74,11 @@ export interface AppStatus {
     "git": GitStatus | null;
     "todos": Todo[] | null;
     "error"?: string;
+
+    /**
+     * Error の理由が、登録したフォルダが見つからないこと(移したか、名前を変えた)
+     */
+    "missing"?: boolean;
 }
 
 export interface Branch {

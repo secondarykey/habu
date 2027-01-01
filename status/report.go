@@ -60,6 +60,7 @@ type AppStatus struct {
 	Git          *GitStatus `json:"git"` // Git で管理していなければ null
 	Todos        []Todo     `json:"todos"`
 	Error        string     `json:"error,omitempty"`
+	Missing      bool       `json:"missing,omitempty"` // Error の理由が、登録したフォルダが見つからないこと(移したか、名前を変えた)
 }
 
 // GitStatus は今チェックアウトしているブランチから見た状態。
@@ -225,7 +226,7 @@ func (s *AppStatus) scanWork(a *App, now time.Time) {
 		}
 	}
 	if a.Missing {
-		s.Group, s.Error = Error, lang.T("フォルダが見つかりません: ", "Folder not found: ")+a.Dir
+		s.Group, s.Missing, s.Error = Error, true, lang.T("フォルダが見つかりません: ", "Folder not found: ")+a.Dir
 		return
 	}
 	if a.Git {

@@ -18,7 +18,7 @@ import OpenerIcon, { type Icons } from "./OpenerIcon";
 import { t } from "./text";
 import TodoList, { AddTodo, DoneList, editable, listless, sorted, type OnTodo } from "./TodoList";
 import { Name } from "./Work";
-import { AGENTS_MAX, AGENTS_WARN, baseName, folderOf, kb, mainKept, merged, message, openerName, runText, splitBranches, stamp, titleOf, todoPath, total, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
+import { AGENTS_MAX, AGENTS_WARN, baseName, chooseFolder, folderOf, kb, mainKept, merged, message, openerName, runText, splitBranches, stamp, titleOf, todoPath, total, unmerged, unpushed, versions, when, whereMerged, workflows, worktrees } from "./view";
 
 const SHOW = "habu.show"; // 下に出すものを覚えておく。どのプロジェクトでも同じ
 type Show = "both" | "changes" | "todos";
@@ -68,7 +68,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const [graphError, setGraphError] = useState(""); // グラフを調べ直せなかった理由。前のグラフを出したままにしている
   const [picked, setPicked] = useState("");
   const pickedNow = useRef("");
-  const [editing, setEditing] = useState(false); // 登録を変更している
+  const [editing, setEditing] = useState(""); // 登録を変更しているときの、はじめに入れておくフォルダ
   const [commit, setCommit] = useState<CommitDetail | null>(null);
   const [asking, setAsking] = useState<MergedBranch | null>(null); // 消してよいか聞いているブランチ
   const [deleting, setDeleting] = useState(""); // 消しているブランチ
@@ -219,10 +219,15 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     await onFavorite(app.name, !app.favorite);
     if (shown.current) setStarring(false);
   };
+  // フォルダを移したか名前を変えたとき。選んだものを入れて編集を開き、名前なども直してから保存できるようにする
+  const relocate = async () => {
+    const dir = await chooseFolder(t.chooseProject);
+    if (dir && shown.current) setEditing(dir);
+  };
   const starHint = (app.favorite ? t.unfavorite : t.favorite)(titleOf(app.name));
 
   const edited = (name: string, next: Report | null) => {
-    setEditing(false);
+    setEditing("");
     onEdited(name, next);
     if (name === app.name) load(); // 変える前に頼んでいた分は使わない
   };
@@ -292,7 +297,11 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
       </header>
 
       {(error || app.group === Group.Error) && (
-        <div className="error" role="alert"><strong>{t.scanFailed}</strong><span>{error || app.error}</span><button className="link" onClick={load} disabled={loading}>{t.retry}</button></div>
+        <div className="error" role="alert">
+          <strong>{t.scanFailed}</strong><span>{error || app.error}</span>
+          <button className="link" onClick={load} disabled={loading}>{t.retry}</button>
+          {app.missing && !editing && <button className="link" onClick={relocate} title={t.relocateHint}>{t.relocate}</button>}
+        </div>
       )}
 
       <div className="panel folds">
@@ -305,7 +314,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
           </>}
           action={
             <span className="buttons">
-              <button className="update" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label={t.editHint} title={t.editHint}>{EDIT_ICON}</button>
+              <button className="update" onClick={() => setEditing(editing ? "" : app.dir)} aria-expanded={!!editing} aria-label={t.editHint} title={t.editHint}>{EDIT_ICON}</button>
               {setup.length > 0 && updateButton(Part.PartSetup, t.updateSetup)}
             </span>
           }
@@ -314,7 +323,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
             {[...written.filter(([, v]) => v), ...setup].map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="wrap">{v}</dd></div>)}
           </dl>
         </Fold>
-        {editing && <Edit app={app} groups={groups} known={commands} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing(false)} />}
+        {editing && <Edit key={editing} app={app} dir={editing} groups={groups} known={commands} onDone={edited} onRemoved={onRemoved} onCancel={() => setEditing("")} />}
         {g && (
           <Fold
             title={t.originTitle}

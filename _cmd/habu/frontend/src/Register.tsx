@@ -76,6 +76,7 @@ export function Register({ folder, groups, onAdded, onCancel }: RegisterProps) {
 
 type EditProps = {
   app: AppStatus;
+  dir: string; // はじめに入れておくフォルダ
   groups: string[];
   known: Command[]; // コマンドの候補
   onDone: (name: string, report: Report | null) => void;
@@ -84,11 +85,11 @@ type EditProps = {
 };
 
 /** 登録してあるアプリの、グループ・名前・フォルダと、人が書くこと(状態・概要・公開先・メモ・コマンド)を変更する。登録の削除もここから */
-export function Edit({ app, groups, known, onDone, onRemoved, onCancel }: EditProps) {
+export function Edit({ app, dir, groups, known, onDone, onRemoved, onCancel }: EditProps) {
   const [next, setNext] = useState<Project>({
     category: app.category,
     name: shortName(app),
-    dir: app.dir,
+    dir,
     state: app.state,
     summary: app.summary,
     release: app.release,

@@ -68,7 +68,7 @@ var generatedRe = regexp.MustCompile(`(^|/)(package-lock\.json|npm-shrinkwrap\.j
 func Rescan(s *AppStatus, dirs []string) *AppStatus {
 	a := &App{Name: s.Name, Dir: s.Dir, Missing: !isDir(s.Dir)}
 	out := *s
-	out.Error, out.Git, out.LastActivity = "", nil, nil
+	out.Error, out.Missing, out.Git, out.LastActivity = "", false, nil, nil
 	now := time.Now()
 	files := func() error {
 		a.markNested(dirs)

@@ -190,7 +190,7 @@ func TestLoadMissing(t *testing.T) {
 	}
 	r := NewReport(data, apps)
 	i := slices.IndexFunc(r.Apps, func(s *AppStatus) bool { return s.Name == "X/gone" })
-	if s := r.Apps[i]; s.Group != Error || s.Error == "" || s.State != "保守" || s.Memo != "大事" {
+	if s := r.Apps[i]; s.Group != Error || s.Error == "" || !s.Missing || s.State != "保守" || s.Memo != "大事" {
 		t.Errorf("%+v", s)
 	}
 	gone.Memo = "見つからなくても書ける"
