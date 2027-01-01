@@ -70,7 +70,7 @@ export function splitBranches(a: AppStatus) {
 const usedBy = (b: { worktree: string; worktreeMissing: boolean }) => (b.worktreeMissing ? t.usedByGone : t.usedBy)(b.worktree);
 
 /** 手元の main を、画面から進められない理由 */
-export const mainKept = (m: MainBranch) => (m.ahead ? t.mainAhead(m.upstream, m.ahead) : m.current ? t.mainCurrent : usedBy(m));
+export const mainKept = (m: MainBranch) => (m.ahead ? t.mainAhead(m.upstream, m.ahead) : usedBy(m));
 
 /** 取り込み済みのブランチがどこに入っているかと、すぐには消せない理由 */
 export const whereMerged = (m: MergedBranch) =>

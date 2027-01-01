@@ -19,6 +19,7 @@ export type {
     File,
     Folder,
     FolderItem,
+    Forward,
     Found,
     GitStatus,
     Graph,

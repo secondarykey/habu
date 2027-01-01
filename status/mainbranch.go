@@ -26,10 +26,9 @@ type MainBranch struct {
 	Movable bool `json:"movable"` // 作業中のファイルを変えずに、Upstream まで進められる
 }
 
-// scanMain は g.Main を調べる。g.Branch と g.Worktrees を先に調べておくこと。
-func (g *GitStatus) scanMain(dir string) error {
+// scanMain は g.Main を調べる。g.Branch と g.Worktrees を先に調べておくこと。base は defaultBranch で調べたもの。
+func (g *GitStatus) scanMain(dir, base string) error {
 	g.Main = nil
-	base := defaultBranch(dir)
 	if base == "" {
 		return nil
 	}
@@ -37,15 +36,9 @@ func (g *GitStatus) scanMain(dir string) error {
 	if !refExists(dir, "refs/heads/"+m.Name) {
 		return nil
 	}
-	s, err := gitRaw(dir, "rev-list", "--left-right", "--count", "refs/remotes/"+base+"...refs/heads/"+m.Name)
-	if err != nil {
+	var err error
+	if m.Behind, m.Ahead, err = behindAhead(dir, base, m.Name); err != nil || m.Behind == 0 {
 		return err
-	}
-	if _, err := fmt.Sscan(s, &m.Behind, &m.Ahead); err != nil {
-		return err
-	}
-	if m.Behind == 0 {
-		return nil
 	}
 	m.Current = g.Branch == m.Name
 	for _, w := range g.Worktrees {
@@ -67,7 +60,7 @@ func UpdateMain(dir string) (*MainBranch, string, error) {
 	if err := g.scanWorktrees(dir, func(time.Time) {}); err != nil {
 		return nil, "", err
 	}
-	if err := g.scanMain(dir); err != nil {
+	if err := g.scanMain(dir, defaultBranch(dir)); err != nil {
 		return nil, "", err
 	}
 	m := g.Main

@@ -329,6 +329,14 @@ export function Update(app: string, part: status$0.Part): $CancellablePromise<st
 }
 
 /**
+ * UpdateCurrent は app の今のブランチ branch を、取得してある origin の既定のブランチまで進める。
+ * 手元のファイルも変わるので、グラフのほかを全部調べ直して返す(グラフは Update の PartGraph で調べる)。push はしない。
+ */
+export function UpdateCurrent(app: string, branch: string): $CancellablePromise<status$0.Detail | null> {
+    return $Call.ByID(2971196760, app, branch);
+}
+
+/**
  * UpdateMain は app の手元の main を、取得してある origin の既定のブランチまで進め、ブランチの欄を調べ直す。
  */
 export function UpdateMain(app: string): $CancellablePromise<status$0.AppStatus | null> {

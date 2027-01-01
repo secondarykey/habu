@@ -640,6 +640,25 @@ func (a *App) UpdateMain(app string) (*status.AppStatus, error) {
 	return d.App, nil
 }
 
+// UpdateCurrent は app の今のブランチ branch を、取得してある origin の既定のブランチまで進める。
+// 手元のファイルも変わるので、グラフのほかを全部調べ直して返す(グラフは Update の PartGraph で調べる)。push はしない。
+func (a *App) UpdateCurrent(app, branch string) (*status.Detail, error) {
+	return a.detail(app, func(s *status.AppStatus, dirs []string) (*status.Detail, error) {
+		f, from, err := status.UpdateCurrent(s.Dir, branch)
+		if err != nil {
+			log.Warn("今のブランチを進めませんでした", "name", app, "branch", branch, "err", err)
+			return nil, err
+		}
+		if f != nil {
+			log.Notice("今のブランチを進めました", "name", app, "branch", f.Name, "to", f.Upstream, "commits", f.Behind, "from", from)
+			a.mu.Lock()
+			a.edits++ // 全部を調べている途中なら、進める前のものかもしれない
+			a.mu.Unlock()
+		}
+		return status.NewDetail(s, dirs)
+	})
+}
+
 // Commit は1つのコミットの中身を返す。
 func (a *App) Commit(app, hash string) (*status.CommitDetail, error) {
 	s, err := a.find(app)

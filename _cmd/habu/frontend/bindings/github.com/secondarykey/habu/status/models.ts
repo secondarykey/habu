@@ -265,6 +265,28 @@ export interface FolderItem {
 }
 
 /**
+ * Forward は、自分だけのコミットが無く、origin の既定のブランチまでそのまま進められる今のブランチ。
+ */
+export interface Forward {
+    "name": string;
+
+    /**
+     * origin の既定のブランチ
+     */
+    "upstream": string;
+
+    /**
+     * Upstream にあって、今のブランチに無いコミットの数
+     */
+    "behind": number;
+
+    /**
+     * そのうちのマージの数
+     */
+    "merges": number;
+}
+
+/**
  * Found は、まだ登録していないリポジトリ。
  */
 export interface Found {
@@ -324,6 +346,11 @@ export interface GitStatus {
      * origin の既定のブランチより古い、手元の同じ名前のブランチ。古くなければ null
      */
     "main": MainBranch | null;
+
+    /**
+     * origin の既定のブランチまで、そのまま進められる今のブランチ。進める分が無いか、自分だけのコミットがあれば null
+     */
+    "forward": Forward | null;
 
     /**
      * 今のブランチにも origin の既定のブランチにも入っていないコミットを持つ、ほかのブランチ

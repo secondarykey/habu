@@ -287,6 +287,11 @@ form.add > .with-enter { max-width: 560px; }
 .redrawing .spinner { width: 20px; height: 20px; }
 @keyframes appear { from { opacity: 0; } }
 .unfresh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; border-left: 3px solid var(--dirty); padding-left: 12px; font-size: 13px; overflow-wrap: anywhere; }
+/* ブランチごとの行を、名前・遅れ・ボタンの列でそろえる */
+.behind { display: grid; grid-template-columns: fit-content(40%) fit-content(40%) 1fr; gap: 6px 16px; }
+.behind > strong { grid-column: 1 / -1; }
+.behind > div { display: contents; }
+.behind .button { justify-self: start; }
 .graph { display: flex; }
 .graph .lanes { flex: none; width: 190px; position: relative; font-size: 12px; line-height: 18px; }
 .graph .lanes > div { position: absolute; left: 0; right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

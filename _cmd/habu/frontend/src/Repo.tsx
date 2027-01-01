@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { App as api, type Opener } from "../bindings/github.com/secondarykey/habu/api";
-import { Group, Part, type AppStatus, type Command, type CommitDetail, type Detail, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
+import { Group, Part, type AppStatus, type Command, type CommitDetail, type Detail, type Forward, type MergedBranch, type Report, type Worktree } from "../bindings/github.com/secondarykey/habu/status";
 import { State as RunState, type Run } from "../bindings/github.com/secondarykey/habu/runs";
 import type { OpenIn } from "./App";
 import CommitTodo from "./CommitTodo";
@@ -72,25 +72,30 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const [commit, setCommit] = useState<CommitDetail | null>(null);
   const [asking, setAsking] = useState<MergedBranch | null>(null); // 消してよいか聞いているブランチ
   const [deleting, setDeleting] = useState(""); // 消しているブランチ
-  const [moving, setMoving] = useState(false); // 手元の main を進めている
+  const [moving, setMoving] = useState(false); // 手元の main か今のブランチを進めている
+  const [forwarding, setForwarding] = useState<Forward | null>(null); // 進めてよいか聞いている、今のブランチ
   const [deleted, setDeleted] = useState<{ name: string; hash: string }[]>([]); // ここで消したブランチ。作り直せるように、画面を離れるまで出しておく
   const [show, setShow] = useState(savedShow); // 下に、未コミット・未push と TODO.md のどちらを出すか
   const [starring, setStarring] = useState(false); // お気に入りを変えている
   const turn = useRef(0); // 後から頼んだものだけを使う
   const shown = useRef(true); // まだこのアプリを出しているか
 
+  // 全部を調べ直した結果を出す
+  const showDetail = (d: Detail) => {
+    const last = shownGraph.current;
+    setDetail({ ...d, graph: d.graph ?? last ?? null });
+    if (!d.graph && last) update(Part.PartGraph); // 調べ直すあいだも、前のものを出しておく
+    setVersion((v) => v + 1);
+    setError("");
+    if (d.app) onApp(d.app);
+  };
+
   const load = useCallback(async () => {
     const mine = ++turn.current;
     setLoading(true);
     try {
       const d = await api.Detail(app.name);
-      if (!d || mine !== turn.current) return;
-      const last = shownGraph.current;
-      setDetail({ ...d, graph: d.graph ?? last ?? null });
-      if (!d.graph && last) update(Part.PartGraph); // 調べ直すあいだも、前のものを出しておく
-      setVersion((v) => v + 1);
-      setError("");
-      if (d.app) onApp(d.app);
+      if (d && mine === turn.current) showDetail(d);
     } catch (e) {
       if (mine === turn.current) setError(message(e));
     } finally {
@@ -210,6 +215,21 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     }
   };
 
+  const updateCurrent = async (name: string) => {
+    setForwarding(null);
+    setMoving(true);
+    try {
+      const d = await api.UpdateCurrent(app.name, name);
+      if (d && shown.current) showDetail(d); // ファイルも変わっている
+    } catch (e) {
+      if (!shown.current) return;
+      onNotice(message(e));
+      await load(); // 前に調べたときと変わっている
+    } finally {
+      if (shown.current) setMoving(false);
+    }
+  };
+
   const choose = (next: Show) => {
     localStorage.setItem(SHOW, next);
     setShow(next);
@@ -232,6 +252,7 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
     if (name === app.name) load(); // 変える前に頼んでいた分は使わない
   };
   const g = app.git;
+  const main = g?.main && (!g.main.current || g.main.ahead > 0) ? g.main : null; // 今のブランチとして進められるなら、そちらの行に出す
   const todos = app.todos ?? [];
   const noTodo = !todos.some((f) => f.label === app.name); // すぐ下に TODO.md が無い(中のフォルダにはあるかもしれない)
   const trees = worktrees(app);
@@ -360,6 +381,27 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
                 <span>{graphError}</span>
               </div>
             )}
+            {(main || g.forward) && (
+              <div className={"unfresh behind" + (renewing ? " old" : "")} role="status">
+                <strong>{t.notCaughtUp((main ?? g.forward)!.upstream)}</strong>
+                {main && (
+                  <div>
+                    <span className="mono">{main.name}</span>
+                    <span>{t.behindN(main.behind)}</span>
+                    {main.movable
+                      ? <button className="button tiny" onClick={updateMain} disabled={moving || renewing} title={t.mainForwardHint(main.name, main.upstream)}>{t.forward(main.name)}</button>
+                      : <span className="sub">{mainKept(main)}</span>}
+                  </div>
+                )}
+                {g.forward && (
+                  <div>
+                    <span className="mono">{g.forward.name}</span>
+                    <span>{g.forward.merges === g.forward.behind ? t.mergeMissing : t.behindN(g.forward.behind)}</span>
+                    <button className="button tiny" onClick={() => setForwarding(g.forward)} disabled={moving || renewing} title={t.forwardHint(g.forward.upstream)}>{t.forward(g.forward.name)}</button>
+                  </div>
+                )}
+              </div>
+            )}
             {!graph && (loading || updating.includes(Part.PartGraph)) && g.lastCommit && (
               <div className="loading" role="status" style={{ height: guessHeight(app) }}>
                 <i className="spinner" />
@@ -370,14 +412,6 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
               <div className={"drawn" + (redrawing || graphError ? " old" : "")} ref={drawn}>
                 <Graph data={graph} merged={merged(app)} picked={picked} remote={!!g.remote} onPick={pick} />
                 {redrawing && <div className="redrawing" role="status"><i className="spinner" />{fetching ? t.fetching : t.scanning}</div>}
-              </div>
-            )}
-            {g.main && (
-              <div className={"unfresh" + (renewing ? " old" : "")} role="status">
-                <span>{t.mainBehind(g.main.name, g.main.upstream, g.main.behind)}</span>
-                {g.main.movable
-                  ? <button className="button tiny" onClick={updateMain} disabled={moving || renewing} title={t.mainUpdateHint(g.main.name, g.main.upstream)}>{t.mainUpdate}</button>
-                  : <span className="sub">{mainKept(g.main)}</span>}
               </div>
             )}
             {g.lastCommit && (
@@ -454,6 +488,21 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
           danger
           onDone={() => deleteBranch(asking.name)}
           onCancel={() => setAsking(null)}
+        />,
+        document.body,
+      )}
+
+      {forwarding && createPortal(
+        <Confirm
+          title={t.forwardTitle(forwarding.name, forwarding.upstream)}
+          lines={[
+            t.forwardFiles(forwarding.upstream),
+            ...((g?.changes ?? []).length ? [t.forwardKeeps] : []),
+            forwarding.upstream === `origin/${forwarding.name}` ? t.forwardNoPush : t.forwardAhead(forwarding.name),
+          ]}
+          action={t.forward(forwarding.name)}
+          onDone={() => updateCurrent(forwarding.name)}
+          onCancel={() => setForwarding(null)}
         />,
         document.body,
       )}

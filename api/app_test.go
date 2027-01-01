@@ -373,6 +373,47 @@ func TestUpdateMain(t *testing.T) {
 	}
 }
 
+// 今のブランチを進めると、変わった TODO.md と未コミットも調べ直すこと。進められなければ、一覧は変わらないこと
+func TestUpdateCurrent(t *testing.T) {
+	data := newData(t)
+	foo := filepath.Join(filepath.Dir(data), "tools", "foo")
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-C", foo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("add", ".")
+	git("commit", "-qm", "1")
+	git("switch", "-q", "-c", "features")
+	write(t, filepath.Join(foo, "TODO.md"), "| | 課題 | 資料 |\n|---|---|---|\n| ⬜ | つぎ | |\n")
+	git("commit", "-qam", "2")
+	git("remote", "add", "origin", "https://example.invalid/foo.git")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	git("reset", "-q", "--hard", "HEAD~1")
+	write(t, filepath.Join(foo, "memo.txt"), "作業中\n")
+	a := newApp(t, t.TempDir(), data, nil)
+	r, err := a.Refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := r.Apps[0].Git.Forward; f == nil || f.Name != "features" || f.Behind != 1 {
+		t.Fatalf("はじめ: %+v", f)
+	}
+	if _, err := a.UpdateCurrent("Tools/foo", "main"); err == nil || a.State().Report.Apps[0] != r.Apps[0] {
+		t.Fatalf("今のブランチでないもの: %v", err)
+	}
+	d, err := a.UpdateCurrent("Tools/foo", "features")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.App.Git.Forward != nil || len(d.Work) != 1 || d.App.Todos[0].Items[0].Text != "つぎ" || a.State().Report.Apps[0] != d.App {
+		t.Fatalf("%+v %+v", d.App, d.Work)
+	}
+}
+
 // 画面から登録したアプリが、次に調べたときに出ること。外すと消え、フォルダは残ること
 func TestProjects(t *testing.T) {
 	data := newData(t)
