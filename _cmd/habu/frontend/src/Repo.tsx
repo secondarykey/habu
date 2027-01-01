@@ -282,6 +282,8 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
   const work = detail?.work ?? [];
   const push = detail?.push ?? [];
   const oldFetch = !g?.fetchedAt || Date.now() - Date.parse(g.fetchedAt) > OLD_FETCH;
+  // いつの origin と比べているか。開くと取得し直すので、更新ボタンは開いた中にだけ、これと並べて置く
+  const fetched = g?.remote && <span className={(oldFetch || unfetched) && !fetching ? "dirty" : ""}>{fetching ? t.fetching : unfetched ? t.fetchFailed(when(g.fetchedAt)) : g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>;
 
   return (
     <div className="page">
@@ -356,19 +358,22 @@ export default function Repo({ app, generated, terminal, openers, icons, groups,
               {!comparing && loose > 0 && <span className="danger">{t.loose(loose)}</span>}
               {!comparing && changes > 0 && <span className="dirty">{t.treeChanges(changes)}</span>}
             </>}
-            action={
+            action={!comparing && fetched}
+          >
+            <div className="remotes">
+              <div className="mono sub wrap">
+                {(g.remotes ?? []).map((r) => (
+                  <div key={r.name}>
+                    {r.name}: {r.url}
+                    {(r.push ?? []).map((u) => <div key={u}>{r.name}(push): {u}</div>)}
+                  </div>
+                ))}
+              </div>
               <div className="fetch">
-                {g.remote && <span className={(oldFetch || unfetched) && !fetching ? "dirty" : ""}>{fetching ? t.fetching : unfetched ? t.fetchFailed(when(g.fetchedAt)) : g.fetchedAt ? t.fetchedAt(when(g.fetchedAt)) : t.neverFetched}</span>}
+                {fetched}
                 {updateButton(Part.PartOrigin, g.remote ? t.updateOrigin : t.updateGraph)}
               </div>
-            }
-          >
-            {(g.remotes ?? []).map((r) => (
-              <div key={r.name} className="mono sub wrap">
-                {r.name}: {r.url}
-                {(r.push ?? []).map((u) => <div key={u}>{r.name}(push): {u}</div>)}
-              </div>
-            ))}
+            </div>
             {unfetched && !fetching && (
               <div className="unfresh" role="alert">
                 <span>{unfetched}</span>

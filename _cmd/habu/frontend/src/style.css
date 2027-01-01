@@ -257,7 +257,8 @@ form.add > .with-enter { max-width: 560px; }
 .folds > .edit { margin: 4px 0 14px; }
 .folds > * + section { border-top: 1px solid var(--line); }
 .button.tiny { padding: 1px 8px; font-size: 12px; border-radius: 5px; background: transparent; }
-.fetch { display: flex; align-self: center; gap: 10px; align-items: center; }
+.remotes { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.fetch { display: flex; gap: 10px; align-items: center; margin-left: auto; font-size: 13px; color: var(--sub); }
 /* 欄ごとの更新ボタン。どの欄でも右の端に置く */
 .update { display: grid; place-items: center; align-self: center; width: 26px; height: 24px; margin-left: auto; border: 1px solid var(--edge); border-radius: 5px; }
 .update.commit-todo { flex: none; margin-left: 0; }
